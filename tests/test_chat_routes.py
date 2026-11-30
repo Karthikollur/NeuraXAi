@@ -110,9 +110,13 @@ class TestChatPromptMemory(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_data(as_text=True), "A reply.")
         self.llm.assert_called_once()
-        prompt = self.llm.call_args.args[0]
-        self.assertIn("- The user's name is Alex.", prompt)
-        self.assertIn(self.history_turn, prompt)
+        messages = self.llm.call_args.args[0]
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertIn("- The user's name is Alex.", messages[0]["content"])
+        self.assertEqual(messages[1:-1], [
+            {"role": "user", "content": "I like Python"},
+            {"role": "assistant", "content": "Python is a programming language."},
+        ])
 
     def test_memory_off_excludes_name_and_history_from_llm(self):
         response = self.client.post("/chat", json={"message": "Explain Python", "memory": False})
@@ -120,11 +124,10 @@ class TestChatPromptMemory(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_data(as_text=True), "A reply.")
         self.llm.assert_called_once()
-        prompt = self.llm.call_args.args[0]
-        self.assertNotIn("Alex", prompt)
-        self.assertNotIn(self.history_turn, prompt)
-        self.assertNotIn("KNOWN FACTS", prompt)
-        self.assertNotIn("RECENT CONVERSATION", prompt)
+        messages = self.llm.call_args.args[0]
+        self.assertEqual([message["role"] for message in messages], ["system", "user"])
+        self.assertNotIn("Alex", messages[0]["content"])
+        self.assertNotIn("KNOWN FACTS", messages[0]["content"])
 
 
 class TestChatInputValidation(unittest.TestCase):
