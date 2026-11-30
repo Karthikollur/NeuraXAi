@@ -167,19 +167,20 @@ Completion condition (team roadmap): existing features work, memory-OFF tests pa
 **Files likely touched:** `core/prompt.py`, `app.py`, `tests/test_prompt.py`
 **Estimated scope:** Small (3 files)
 
-### [ ] Task 11: Safe streaming renderer, stop and error states (D11, D12)
+### [x] Task 11: Safe streaming renderer, stop and error states (D11, D12)
 **Description:** Replace the regex-to-HTML `formatAIResponse` with DOM construction: text via `textContent`, fenced code as `<pre><code>` with a Copy button attached by `addEventListener`. Handle an unclosed fence while streaming; Stop, finish and error states reset the button correctly.
 **Acceptance criteria:**
-- [ ] A reply containing `<img src=x onerror=alert(1)>` or `<script>` renders as visible text; no `innerHTML` with model text anywhere.
-- [ ] Fenced code renders with working Copy; a half-streamed fence doesn't break layout.
-- [ ] Stop → button back to ➤, "Generation stopped" shown, next message works.
-- [ ] HTTP/network errors render as a styled error bubble.
+- [x] A reply containing `<img src=x onerror=alert(1)>` or `<script>` renders as visible text; no `innerHTML` with model text anywhere.
+- [x] Fenced code renders with working Copy; a half-streamed fence doesn't break layout.
+- [x] Stop → button back to ➤, "Generation stopped" shown, next message works.
+- [x] HTTP/network errors render as a styled error bubble.
 **Verification:**
-- [ ] Tests pass: Python suite still green.
-- [ ] Manual checklist: XSS payload; long code block copy; stop then send again; Ollama offline; Telugu text; autoscroll on long replies.
+- [x] Tests pass: Python suite still green.
+- [x] Manual checklist: XSS payload; long code block copy; stop then send again; Ollama offline; Telugu text; autoscroll on long replies.
 **Dependencies:** Task 6
 **Files likely touched:** `web/static/app.js`, `web/static/style.css`
 **Estimated scope:** Small (2 files)
+**Status:** reviewed. Live check with qwen3.5:4b: the spec's sample renders with no alerts, two separate lists, and both code blocks (the open `js` fence included). Enter during a stream leaves it running; Stop kept a half-streamed code block, showed "Generation stopped", and the next (Telugu) reply finished with autoscroll pinned to the bottom. Copy wrote the exact code; "Copied!" and "Copy failed" both reset after 1.5s. A 503 JSON error and a fetch network failure each showed the red error bubble (fetch stubbed in the page). The send button's inline background is now cleared instead of hard-coded, so the CSS `:hover` colour works again. A network error mid-stream replaces the partial text with the error message, as specified.
 
 ### ◆ Checkpoint A: v0.4.0 (after Tasks 1–11)
 - [ ] All tests green locally and in CI; consider adding Ruff and Bandit to CI here.
