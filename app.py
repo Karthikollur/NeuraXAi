@@ -7,10 +7,15 @@ from core.intent import classify, extract_name, shortcut_reply
 from core.language import detect_language
 from core.llm import OllamaError, ask_llm_stream
 from core.memory import (
+    create_session,
+    delete_session,
     get_history,
+    get_session_messages,
     get_user_name,
+    list_sessions,
     save_message,
     save_user_name,
+    session_exists,
 )
 from core.prompt import build_prompt
 
@@ -36,11 +41,39 @@ def index():
     return render_template("index.html")
 
 
+@app.route("/sessions", methods=["GET", "POST"])
+def sessions():
+    if request.method == "GET":
+        return jsonify(sessions=list_sessions())
+
+    return jsonify(create_session()), 201
+
+
+@app.route("/sessions/<int:session_id>", methods=["DELETE"])
+def remove_session(session_id):
+    if not delete_session(session_id):
+        return jsonify(error="session not found"), 404
+    return "", 204
+
+
+@app.route("/sessions/<int:session_id>/messages")
+def session_messages(session_id):
+    if not session_exists(session_id):
+        return jsonify(error="session not found"), 404
+    return jsonify(messages=get_session_messages(session_id))
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify(error="Request body must be a JSON object"), 400
+
+    session_id = data.get("session_id", 1)
+    if isinstance(session_id, bool) or not isinstance(session_id, int) or session_id < 1:
+        return jsonify(error="session_id must be a positive integer"), 400
+    if not session_exists(session_id):
+        return jsonify(error="session not found"), 404
 
     memory_on = data.get("memory", True)
     if not isinstance(memory_on, bool):
@@ -70,8 +103,8 @@ def chat():
         reply = shortcut_reply(intent, language, user_name)
 
         if memory_on:
-            save_message("user", user_msg)
-            save_message("assistant", reply)
+            save_message("user", user_msg, session_id)
+            save_message("assistant", reply, session_id)
 
         return Response(reply, mimetype="text/plain")
 
@@ -81,6 +114,8 @@ def chat():
         if memory_on:
             save_user_name(name)
             reply = f"Got it. Your name is {name}."
+            save_message("user", user_msg, session_id)
+            save_message("assistant", reply, session_id)
         else:
             reply = (
                 f"Nice to meet you, {name}. "
@@ -90,7 +125,7 @@ def chat():
         return Response(reply, mimetype="text/plain")
 
     # Build the LLM prompt (memory OFF -> no name, no history)
-    history = get_history().strip() if memory_on else ""
+    history = get_history(session_id).strip() if memory_on else ""
     user_name = get_user_name() if memory_on else None
     prompt = build_prompt(user_msg, language, user_name=user_name, history=history)
 
@@ -102,7 +137,13 @@ def chat():
         return jsonify(error=str(err)), 503
 
     return Response(
-        stream_reply(chunks, first, user_msg, memory_on, save_message),
+        stream_reply(
+            chunks,
+            first,
+            user_msg,
+            memory_on,
+            lambda role, content: save_message(role, content, session_id),
+        ),
         mimetype="text/plain",
     )
 
