@@ -71,9 +71,10 @@ def chat():
 
         return Response(reply, mimetype="text/plain")
 
-    # Build the LLM prompt
-    history_block = get_history().strip() if memory_on else ""
-    prompt = build_prompt(user_msg, language, history_block)
+    # Build the LLM prompt (memory OFF -> no name, no history)
+    history = get_history().strip() if memory_on else ""
+    user_name = get_user_name() if memory_on else None
+    prompt = build_prompt(user_msg, language, user_name=user_name, history=history)
 
     # Handle initial Ollama failures
     chunks = iter(ask_llm_stream(prompt))
