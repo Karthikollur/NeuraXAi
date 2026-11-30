@@ -1,10 +1,12 @@
 import os
+import threading
 from contextlib import closing
 
 from core import config, db
 
 
 MEMORY_FILE = os.path.join(config.DATA_DIR, "memory.json")
+_WRITE_LOCK = threading.Lock()
 
 
 def db_path():
@@ -29,7 +31,7 @@ def load_memory():
 
 
 def save_message(role: str, content: str):
-    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+    with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         conn.execute(
             "INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)",
             (db.DEFAULT_SESSION, role, content),
@@ -49,7 +51,7 @@ def get_history():
 
 
 def save_user_name(name: str):
-    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+    with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         conn.execute(
             """
             INSERT INTO facts (key, value) VALUES (?, ?)
