@@ -125,3 +125,40 @@ class TestChatPromptMemory(unittest.TestCase):
         self.assertNotIn(self.history_turn, prompt)
         self.assertNotIn("KNOWN FACTS", prompt)
         self.assertNotIn("RECENT CONVERSATION", prompt)
+
+
+class TestChatInputValidation(unittest.TestCase):
+    def setUp(self):
+        self.client = app_module.app.test_client()
+
+    def test_rejects_non_object_and_invalid_json_bodies(self):
+        cases = (
+            ([], "Request body must be a JSON object"),
+            ("not json", "Request body must be a JSON object"),
+        )
+        for payload, expected in cases:
+            with self.subTest(payload=payload):
+                if isinstance(payload, str):
+                    response = self.client.post(
+                        "/chat", data=payload, content_type="application/json"
+                    )
+                else:
+                    response = self.client.post("/chat", json=payload)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.get_json(), {"error": expected})
+
+    def test_rejects_non_string_messages(self):
+        for message in (None, 7, ["Explain Python"]):
+            with self.subTest(message=message):
+                response = self.client.post("/chat", json={"message": message})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.get_json(), {"error": "message must be a string"})
+
+    def test_rejects_messages_over_the_configured_limit(self):
+        with mock.patch.object(app_module.config, "MAX_MESSAGE_CHARS", 4):
+            response = self.client.post("/chat", json={"message": "12345"})
+
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(
+            response.get_json(), {"error": "message must not exceed 4 characters"}
+        )
