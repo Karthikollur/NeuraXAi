@@ -40,13 +40,12 @@ class TestDatabase(unittest.TestCase):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone(), (1,))
             self.assertEqual(conn.execute("PRAGMA foreign_keys").fetchone(), (1,))
             tables = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
-            self.assertTrue({"sessions", "messages", "facts"} <= {name for (name,) in tables})
+            self.assertTrue({"sessions", "messages", "facts", "metadata"} <= {name for (name,) in tables})
             self.assertEqual(conn.execute("SELECT id, title FROM sessions").fetchall(), [(1, "Default")])
 
     def test_import_preserves_full_history_facts_and_original_bytes(self):
         shutil.copyfile(FIXTURE, self.legacy)
         source = json.loads(FIXTURE.read_text(encoding="utf-8"))
-        source["facts"]["languages"] = json.dumps(source["facts"]["languages"], ensure_ascii=False)
         expected_history = "\n".join(
             f"{message['role'].capitalize()}: {message['content']}"
             for message in source["history"][-10:]
@@ -57,6 +56,23 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(memory.get_history(), expected_history)
         self.assertFalse(self.legacy.exists())
         self.assertEqual(self.backup.read_bytes(), FIXTURE.read_bytes())
+
+    def test_import_preserves_all_json_fact_types(self):
+        source = {
+            "facts": {
+                "text": "hello",
+                "number": 3,
+                "boolean": True,
+                "nothing": None,
+                "list": ["Python", "Flask"],
+                "object": {"goal": "AI Engineer"},
+            },
+            "history": [],
+        }
+        self.legacy.write_text(json.dumps(source), encoding="utf-8")
+
+        self.assertEqual(memory.load_memory(), source)
+        self.assertEqual(self.backup.read_text(encoding="utf-8"), json.dumps(source))
 
     def test_import_runs_only_once(self):
         shutil.copyfile(FIXTURE, self.legacy)
@@ -103,15 +119,22 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(len(memory.load_memory()["history"]), 12)
         self.assertEqual(self.backup.read_bytes(), FIXTURE.read_bytes())
 
-    def test_backup_rename_failure_keeps_committed_import(self):
+    def test_backup_rename_is_retried_after_a_temporary_failure(self):
         shutil.copyfile(FIXTURE, self.legacy)
         with mock.patch.object(db.os, "replace", side_effect=OSError("file is locked")) as rename:
             with self.assertLogs("core.db", level="WARNING") as logs:
                 memory.get_history()
-            memory.load_memory()
 
         rename.assert_called_once_with(str(self.legacy), str(self.backup))
         self.assertIn("file is locked", logs.output[0])
-        self.assertEqual(self.row_counts(), (1, 12, 2))
-        self.assertEqual(self.legacy.read_bytes(), FIXTURE.read_bytes())
+        self.assertTrue(self.legacy.exists())
         self.assertFalse(self.backup.exists())
+        self.assertEqual(self.row_counts(), (1, 12, 2))
+
+        memory.get_history()
+        self.assertFalse(self.legacy.exists())
+        self.assertEqual(self.backup.read_bytes(), FIXTURE.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()
