@@ -24,7 +24,7 @@ class TestMemoryToggle(unittest.TestCase):
 
     def test_memory_off_hides_name_and_preserves_file(self):
         memory.save_user_name("Alex")
-        before = self.memory_file.read_bytes()
+        before = memory.load_memory()
 
         for message, expected in [
             ("what is my name", "I don't know."),
@@ -36,7 +36,7 @@ class TestMemoryToggle(unittest.TestCase):
                 response = self.client.post("/chat", json={"message": message, "memory": False})
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.get_data(as_text=True), expected)
-                self.assertEqual(self.memory_file.read_bytes(), before)
+                self.assertEqual(memory.load_memory(), before)
 
     def test_memory_off_omits_history_from_prompt(self):
         memory.save_message("user", "Earlier private conversation")
@@ -70,4 +70,4 @@ class TestMemoryToggle(unittest.TestCase):
                 response = self.client.post("/chat", json={"message": "hello", "memory": value})
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(response.get_json(), {"error": "memory must be true or false"})
-                self.assertFalse(self.memory_file.exists())
+                self.assertFalse(Path(memory.db_path()).exists())

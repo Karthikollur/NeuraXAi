@@ -147,7 +147,7 @@ class TestChatOllamaErrors(unittest.TestCase):
         self.assertEqual(
             response.get_json(), {"error": "Ollama is not reachable at the configured URL."}
         )
-        self.assertFalse(self.memory_file.exists())
+        self.assertEqual(memory.load_memory()["history"], [])
         self.assertEqual(self.client.get("/").status_code, 200)
 
     def test_normal_reply_is_streamed_and_saved(self):
@@ -165,7 +165,7 @@ class TestChatOllamaErrors(unittest.TestCase):
         response = self.chat(failing_stream())
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_data(as_text=True), "First\n\n[Error: model failed]")
-        self.assertFalse(self.memory_file.exists())
+        self.assertEqual(memory.load_memory()["history"], [])
 
     def test_disconnecting_closes_upstream_without_saving(self):
         upstream = FakeResponse(lines=[b'{"response":"first"}', b'{"response":"second"}'])
@@ -178,4 +178,4 @@ class TestChatOllamaErrors(unittest.TestCase):
                 response.close()
 
         self.assertEqual(upstream.close_calls, 1)
-        self.assertFalse(self.memory_file.exists())
+        self.assertEqual(memory.load_memory()["history"], [])
