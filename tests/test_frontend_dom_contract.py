@@ -14,8 +14,8 @@ class TestFrontendDomContract(unittest.TestCase):
         self.template = INDEX_HTML.read_text(encoding="utf-8")
 
     def test_javascript_element_ids_exist_in_template(self):
-        required_ids = set(re.findall(r'document\\.getElementById\\("([^"]+)"\\)', self.script))
-        template_ids = set(re.findall(r'\\bid="([^"]+)"', self.template))
+        required_ids = set(re.findall(r'document\.getElementById\("([^"]+)"\)', self.script))
+        template_ids = set(re.findall(r'\bid="([^"]+)"', self.template))
 
         self.assertTrue(required_ids)
         self.assertSetEqual(required_ids - template_ids, set())
