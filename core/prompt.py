@@ -67,6 +67,7 @@ def _turns(history):
 
 
 def build_messages(user_msg, language, *, user_name=None, history=None, facts=None, budget=16000):
+    """Build a role-tagged Ollama chat payload within the configured char budget."""
     system = {"role": "system", "content": _system_content(user_msg, language, user_name, facts)}
     latest = {"role": "user", "content": user_msg}
     used, selected = _cost(system) + _cost(latest), []
