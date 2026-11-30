@@ -1,7 +1,10 @@
 
+import json
+
 from flask import Flask, Response, jsonify, render_template, request
 
 from core import config, memory
+from core.backup import export_memory, import_memory, preview_memory
 from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import parse, reply as fact_reply
@@ -68,6 +71,33 @@ def session_messages(session_id):
     if not session_exists(session_id):
         return jsonify(error="session not found"), 404
     return jsonify(messages=get_session_messages(session_id))
+
+
+@app.route("/memory/export")
+def export_memory():
+    payload = json.dumps(export_memory(), ensure_ascii=False)
+    return Response(
+        payload,
+        mimetype="application/json",
+        headers={"Content-Disposition": 'attachment; filename="neuraxai-memory.json"'},
+    )
+
+
+@app.route("/memory/import", methods=["POST"])
+def import_memory():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Request body must be a JSON object"), 400
+    backup = data.get("backup")
+    mode = data.get("mode", "preview")
+    if mode not in {"preview", "merge", "replace"}:
+        return jsonify(error="mode must be preview, merge, or replace"), 400
+    try:
+        if mode == "preview":
+            return jsonify(preview_memory(backup))
+        return jsonify(import_memory(backup, mode))
+    except ValueError as err:
+        return jsonify(error=str(err)), 400
 
 
 @app.route("/search")
