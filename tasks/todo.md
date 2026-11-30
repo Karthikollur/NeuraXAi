@@ -196,19 +196,20 @@ Completion condition (team roadmap): existing features work, memory-OFF tests pa
 
 Expected result (team roadmap): personal information persists across restarts, and the user has full control over their memory. Multiple profiles are deferred (see `plan.md`).
 
-### [ ] Task 12: SQLite storage with one-time JSON migration
+### [x] Task 12: SQLite storage with one-time JSON migration
 **Description:** Add `core/db.py` (stdlib `sqlite3`) with tables for sessions, messages and facts. Re-implement the memory functions on top of it, keeping their names. On first start, if `memory.json` exists and the DB is new, import it into a default session and keep the original as `memory.json.bak`.
 **Acceptance criteria:**
-- [ ] Fresh start creates the DB and schema (versioned with `PRAGMA user_version`).
-- [ ] A fixture `memory.json` imports completely and idempotently (running twice doesn't duplicate).
-- [ ] All Stage 4 memory tests pass unchanged against the SQLite backend.
-- [ ] `data/*.db*` is gitignored.
+- [x] Fresh start creates the DB and schema (versioned with `PRAGMA user_version`).
+- [x] A fixture `memory.json` imports completely and idempotently (running twice doesn't duplicate).
+- [x] All Stage 4 memory tests pass unchanged against the SQLite backend.
+- [x] `data/*.db*` is gitignored.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_db tests.test_memory -v`
-- [ ] Manual: upgrade a v0.4.0 install with real history; history intact and `.bak` exists.
+- [x] Tests pass: `python -m unittest tests.test_db tests.test_memory -v`
+- [x] Manual: upgrade a v0.4.0 install with real history; history intact and `.bak` exists.
 **Dependencies:** Checkpoint A
 **Files likely touched:** `core/db.py`, `core/memory.py`, `.gitignore`, `tests/test_db.py`, `tests/fixtures/memory_v1.json`
 **Estimated scope:** Medium (5 files)
+**Status:** reviewed on Windows. 80 tests pass on the branch and 84 when merged with current `main` (PRs #12 and #13 landed after it branched; no conflicts). The new storage tests fail against the JSON `memory.py` (3 failures, 5 errors). "Pass unchanged" can't hold for the nine assertions that read `memory.json` itself; they now check the DB (memory-off: no DB file; memory-on errors: empty history), with the same intent. `data/` already ignores `*.db*`, so `.gitignore` is unchanged. Upgrade check: the v0.4.0 app wrote 4 messages; the Task 12 app imported them, answered "Ravi", saved a live qwen3.5:4b turn (8 messages), kept a `.bak`, and a restart added only its own 2.
 
 ### [ ] Task 13: Chat sessions
 **Description:** Separate conversations. Endpoints `GET/POST /sessions`, `DELETE /sessions/<id>`, `GET /sessions/<id>/messages`; `/chat` takes `session_id`; history is scoped per session; the page gets a sidebar with "New chat" and the session list.
