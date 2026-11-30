@@ -59,7 +59,7 @@ class TestRoutes(BaselineTestCase):
 
     def test_memory_off_does_not_write_history(self):
         self.chat("What is Python?", memory_on=False)
-        self.assertFalse(os.path.exists(self.memory_file))
+        self.assertFalse(os.path.exists(memory.db_path()))
 
     def test_full_name_is_stored(self):
         self.chat("My name is Alex")
@@ -71,7 +71,7 @@ class TestKnownBugs(BaselineTestCase):
         nested = os.path.join(self._tmp.name, "data", "memory.json")
         with mock.patch.object(memory, "MEMORY_FILE", nested):
             memory.save_message("user", "hello")
-            self.assertTrue(os.path.exists(nested))
+            self.assertTrue(os.path.exists(os.path.join(os.path.dirname(nested), "neuraxai.db")))
 
     def test_i_am_a_student_does_not_overwrite_name(self):
         memory.save_user_name("Alex Kumar")

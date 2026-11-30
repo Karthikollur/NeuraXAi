@@ -57,7 +57,7 @@ class TestChatShortcuts(unittest.TestCase):
 
     def test_memory_off_does_not_create_memory_file(self):
         self.assertEqual(self.chat("thanks", memory_on=False), "You're welcome!")
-        self.assertFalse(self.memory_file.exists())
+        self.assertFalse(Path(memory.db_path()).exists())
 
     def test_telugu_identity_reply(self):
         self.assertEqual(

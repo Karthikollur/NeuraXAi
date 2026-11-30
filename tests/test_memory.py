@@ -2,15 +2,17 @@
 import glob
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
-from core import memory
+from core import db, memory
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -62,17 +64,18 @@ class TestSave(MemoryTestCase):
             t.join()
         self.assertEqual(len(memory.load_memory()["history"]), 200)
 
-    def test_failed_write_leaves_old_file_intact(self):
+    def test_failed_write_keeps_earlier_history(self):
         memory.save_message("user", "keep me")
-        before = Path(self.path).read_bytes()
+        with closing(sqlite3.connect(memory.db_path())) as blocker:
+            blocker.execute("BEGIN EXCLUSIVE")
+            try:
+                with mock.patch.object(db, "TIMEOUT", 0.1):
+                    with self.assertRaises(sqlite3.OperationalError):
+                        memory.save_message("user", "lost")
+            finally:
+                blocker.rollback()
 
-        with mock.patch.object(memory.os, "replace", side_effect=OSError("boom")):
-            with self.assertRaises(OSError):
-                memory.save_message("user", "lost")
-
-        self.assertEqual(Path(self.path).read_bytes(), before)
-        leftovers = [n for n in os.listdir(os.path.dirname(self.path)) if n.endswith(".tmp")]
-        self.assertEqual(leftovers, [])
+        self.assertEqual(memory.get_history(), "User: keep me")
 
 
 class TestCorruption(MemoryTestCase):

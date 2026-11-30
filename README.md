@@ -194,7 +194,7 @@ Local_AI_Agent/
 │   ├── language.py           # v0.4.0
 │   └── intent.py             # v0.4.0
 ├── data/
-│   └── memory.json           # local runtime data; not distributed
+│   └── neuraxai.db           # local runtime data; not distributed
 ├── web/
 │   ├── static/
 │   │   ├── app.js
@@ -305,7 +305,7 @@ $env:NEURAXAI_MODEL = "qwen3.5:4b"; python app.py
 1. Stop the old Flask application.
 2. Back up the entire existing `Local_AI_Agent` folder, including `data/memory.json`.
 3. Extract the v0.4.0 ZIP into a separate directory.
-4. Copy the existing `data/memory.json` into the new project's `data/` folder. Create the folder if needed. Do not overwrite the old memory with an empty example.
+4. Copy the existing `data/memory.json` into the new project's `data/` folder before starting it. The first time the app uses memory, it imports the file into `data/neuraxai.db` and keeps the original as `data/memory.json.bak`.
 5. Open the new project in VS Code and install its dependencies using a virtual environment.
 6. Verify Ollama and the model, run the automated tests, then start Flask.
 7. Complete the manual test checklist before switching permanently to the new version.
@@ -474,7 +474,7 @@ The immediate priority is to validate v0.4.0. Then develop advanced memory befor
 | Slow responses | Check available RAM, CPU/GPU load and model size |
 | Browser displays old assets | Refresh the page or use Ctrl+F5 |
 
-Keep `data/memory.json`, credentials, `.venv/` and `__pycache__/` out of Git. Do not expose Flask or Ollama to the public internet without appropriate authentication and deployment security. Review AI-generated outputs before relying on them. Do not give future tools unrestricted filesystem or shell access.
+Keep `data/` (including the database, journals, and legacy memory backups), credentials, `.venv/` and `__pycache__/` out of Git. Do not expose Flask or Ollama to the public internet without appropriate authentication and deployment security. Review AI-generated outputs before relying on them. Do not give future tools unrestricted filesystem or shell access.
 
 ### Optional Git workflow
 

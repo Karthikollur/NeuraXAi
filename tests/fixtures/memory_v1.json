@@ -1,0 +1,20 @@
+{
+  "facts": {
+    "user_name": "రవి కుమార్",
+    "languages": ["English", "తెలుగు"]
+  },
+  "history": [
+    {"role": "user", "content": "Hello"},
+    {"role": "assistant", "content": "Hello! How can I help you?"},
+    {"role": "user", "content": "Python ante enti?"},
+    {"role": "assistant", "content": "Python ఒక ప్రోగ్రామింగ్ భాష."},
+    {"role": "user", "content": "What does this print?\nprint(\"hello\")"},
+    {"role": "assistant", "content": "It prints \"hello\"."},
+    {"role": "user", "content": "నా పేరు ఏమిటి?"},
+    {"role": "assistant", "content": "రవి కుమార్"},
+    {"role": "user", "content": "Python gurinchi cheppu"},
+    {"role": "assistant", "content": "Python తో చిన్న ప్రోగ్రామ్‌లు రాయవచ్చు."},
+    {"role": "user", "content": "Thanks"},
+    {"role": "assistant", "content": "You're welcome!"}
+  ]
+}
