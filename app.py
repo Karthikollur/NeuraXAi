@@ -4,7 +4,7 @@ import json
 from flask import Flask, Response, jsonify, render_template, request
 
 from core import config, memory
-from core.backup import export_memory, import_memory, preview_memory
+from core.backup import (\n    export_memory as build_backup,\n    import_memory as restore_backup,\n    preview_memory,\n)
 from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import parse, reply as fact_reply
@@ -75,7 +75,7 @@ def session_messages(session_id):
 
 @app.route("/memory/export")
 def export_memory():
-    payload = json.dumps(export_memory(), ensure_ascii=False)
+    payload = json.dumps(build_backup(), ensure_ascii=False)
     return Response(
         payload,
         mimetype="application/json",
@@ -95,7 +95,7 @@ def import_memory():
     try:
         if mode == "preview":
             return jsonify(preview_memory(backup))
-        return jsonify(import_memory(backup, mode))
+        return jsonify(restore_backup(backup, mode))
     except ValueError as err:
         return jsonify(error=str(err)), 400
 
