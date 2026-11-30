@@ -4,7 +4,11 @@ import json
 from flask import Flask, Response, jsonify, render_template, request
 
 from core import config, memory
-from core.backup import (\n    export_memory as build_backup,\n    import_memory as restore_backup,\n    preview_memory,\n)
+from core.backup import (
+    export_memory as build_backup,
+    import_memory as restore_backup,
+    preview_memory,
+)
 from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import parse, reply as fact_reply
