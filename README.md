@@ -364,12 +364,15 @@ Memory uses a local JSON file with a `facts` object and `history` array. Example
 }
 ```
 
-The backend includes up to ten recent valid history entries in its prompt, along with the saved name in v0.4.0. This is not semantic retrieval or model training. Memory OFF applies to the submitted request and does not delete existing memory. The checkbox defaults to ON when the page reloads. The memory file is not encrypted.
+The backend includes up to ten recent valid history entries from the selected chat session in its prompt, along with the saved name. Create and switch chats from the sidebar; the selected session is restored after a page reload. Deleting a chat removes only that chat's messages, not saved facts. This is not semantic retrieval or model training. Memory OFF applies to the submitted request and does not delete existing memory. The checkbox defaults to ON when the page reloads. The database is not encrypted.
 
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/` | GET | Render chat page |
-| `/chat` | POST | Accept JSON message and memory flag; stream plain text |
+| `/chat` | POST | Accept JSON message, memory flag and `session_id`; stream plain text |
+| `/sessions` | GET / POST | List chat sessions or create a new chat |
+| `/sessions/<id>/messages` | GET | Load one session's messages |
+| `/sessions/<id>` | DELETE | Delete one session and its messages |
 | `http://127.0.0.1:11434/api/generate` | POST | Local Ollama model generation |
 
 Test the Flask endpoint in a separate PowerShell terminal while the app is running:
