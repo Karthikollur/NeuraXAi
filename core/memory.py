@@ -8,14 +8,16 @@ MEMORY_FILE = os.path.join(config.DATA_DIR, "memory.json")
 
 
 def db_path():
-    # ponytail: Derive this on every call so tests that patch MEMORY_FILE get a private DB.
     return os.path.join(os.path.dirname(MEMORY_FILE), "neuraxai.db")
 
 
 def load_memory():
     with closing(db.connect(db_path(), MEMORY_FILE)) as conn, conn:
         conn.execute("BEGIN")
-        facts = dict(conn.execute("SELECT key, value FROM facts"))
+        facts = {
+            key: db.decode_value(value)
+            for key, value in conn.execute("SELECT key, value FROM facts")
+        }
         history = [
             {"role": role, "content": content}
             for role, content in conn.execute(
@@ -53,11 +55,14 @@ def save_user_name(name: str):
             INSERT INTO facts (key, value) VALUES (?, ?)
             ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=CURRENT_TIMESTAMP
             """,
-            ("user_name", name.strip()),
+            ("user_name", db.encode_value(name.strip())),
         )
 
 
 def get_user_name():
     with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         row = conn.execute("SELECT value FROM facts WHERE key = ?", ("user_name",)).fetchone()
-    return row[0] if row else None
+    if row is None:
+        return None
+    value = db.decode_value(row[0])
+    return value if isinstance(value, str) else None
