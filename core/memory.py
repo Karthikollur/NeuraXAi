@@ -6,6 +6,7 @@ from core import config, db
 
 
 MEMORY_FILE = os.path.join(config.DATA_DIR, "memory.json")
+SESSION_TITLE_LIMIT = 60
 _WRITE_LOCK = threading.Lock()
 
 
@@ -30,19 +31,29 @@ def load_memory():
     return {"facts": facts, "history": history}
 
 
-def save_message(role: str, content: str):
+def save_message(role: str, content: str, session_id: int = db.DEFAULT_SESSION):
     with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         conn.execute(
             "INSERT INTO messages (session_id, role, content) VALUES (?, ?, ?)",
-            (db.DEFAULT_SESSION, role, content),
+            (session_id, role, content),
         )
+        if role == "user":
+            title = " ".join(content.split())[:SESSION_TITLE_LIMIT]
+            if title:
+                conn.execute(
+                    """
+                    UPDATE sessions SET title = ?
+                    WHERE id = ? AND title IN ('Default', 'New chat')
+                    """,
+                    (title, session_id),
+                )
 
 
-def get_history():
+def get_history(session_id: int = db.DEFAULT_SESSION):
     with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         rows = conn.execute(
             "SELECT role, content FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 10",
-            (db.DEFAULT_SESSION,),
+            (session_id,),
         ).fetchall()
     return "\n".join(
         f"{'User' if role == 'user' else 'Assistant'}: {content}"
@@ -68,3 +79,37 @@ def get_user_name():
         return None
     value = db.decode_value(row[0])
     return value if isinstance(value, str) else None
+
+
+
+def list_sessions():
+    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        rows = conn.execute("SELECT id, title FROM sessions ORDER BY id DESC").fetchall()
+    return [{"id": session_id, "title": title} for session_id, title in rows]
+
+
+def create_session():
+    with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        cursor = conn.execute("INSERT INTO sessions (title) VALUES ('New chat')")
+    return {"id": cursor.lastrowid, "title": "New chat"}
+
+
+def session_exists(session_id: int) -> bool:
+    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        row = conn.execute("SELECT 1 FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    return row is not None
+
+
+def get_session_messages(session_id: int):
+    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        rows = conn.execute(
+            "SELECT role, content FROM messages WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [{"role": role, "content": content} for role, content in rows]
+
+
+def delete_session(session_id: int) -> bool:
+    with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        cursor = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    return cursor.rowcount == 1
