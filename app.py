@@ -21,6 +21,15 @@ app = Flask(
     static_folder="web/static"
 )
 
+# Reject oversized bodies before they are read. A JSON-escaped character can
+# take up to 12 bytes ("\ud83d\ude00"), plus room for the other fields.
+app.config["MAX_CONTENT_LENGTH"] = config.MAX_MESSAGE_CHARS * 12 + 1024
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return jsonify(error="Request body is too large"), 413
+
 
 @app.route("/")
 def index():
@@ -46,7 +55,7 @@ def chat():
     user_msg = message.strip()
 
     if not user_msg:
-        return Response("", mimetype="text/plain")
+        return jsonify(error="message must not be empty"), 400
 
     language = detect_language(user_msg)
 

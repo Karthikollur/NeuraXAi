@@ -162,3 +162,38 @@ class TestChatInputValidation(unittest.TestCase):
         self.assertEqual(
             response.get_json(), {"error": "message must not exceed 4 characters"}
         )
+
+    def test_rejects_empty_and_whitespace_messages(self):
+        with mock.patch.object(app_module, "ask_llm_stream") as llm:
+            for body in ({"message": ""}, {"message": "   \t\n"}, {}):
+                with self.subTest(body=body):
+                    response = self.client.post("/chat", json=body)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertEqual(
+                        response.get_json(), {"error": "message must not be empty"}
+                    )
+        llm.assert_not_called()
+
+    def test_rejects_oversized_body_with_json_error(self):
+        limit = app_module.app.config["MAX_CONTENT_LENGTH"]
+        self.assertIsNotNone(limit)
+        with mock.patch.object(app_module, "ask_llm_stream") as llm:
+            response = self.client.post(
+                "/chat", data=b"x" * (limit + 1), content_type="application/json"
+            )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.get_json(), {"error": "Request body is too large"})
+        llm.assert_not_called()
+
+    def test_body_limit_allows_a_full_length_message(self):
+        # Worst case for size: every character is an emoji, escaped as
+        # "😀" (12 bytes) in the JSON body.
+        message = "\U0001F600" * app_module.config.MAX_MESSAGE_CHARS
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(
+            memory, "MEMORY_FILE", str(Path(temp) / "memory.json")
+        ), mock.patch.object(
+            app_module, "ask_llm_stream", return_value=iter(["OK."])
+        ):
+            response = self.client.post("/chat", json={"message": message, "memory": False})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_data(as_text=True), "OK.")
