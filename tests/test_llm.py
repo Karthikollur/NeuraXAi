@@ -74,7 +74,8 @@ class TestOllamaClient(unittest.TestCase):
                 self.assertEqual(response.close_calls, 1)
 
     def test_malformed_stream_chunk_reports_protocol_error_and_closes(self):
-        for line in (b"not json", b"\\xff"):
+        # Invalid JSON, invalid UTF-8 (byte 0xFF), and valid JSON that isn't an object.
+        for line in (b"not json", b"\xff", b"5", b"null", b'"text"', b"[]"):
             with self.subTest(line=line):
                 response = FakeResponse(lines=[line])
                 self.post.return_value = response
