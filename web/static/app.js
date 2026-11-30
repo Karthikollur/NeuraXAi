@@ -453,6 +453,57 @@ clearMemoryButton.addEventListener("click", async () => {
   await initializeSessions();
 });
 
+
+
+function downloadMemory() {
+  window.location.assign("/memory/export");
+}
+
+function importMemory() {
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = "application/json";
+  picker.addEventListener("change", async () => {
+    const [file] = picker.files;
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      const preview = await requestJSON("/memory/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backup, mode: "preview" })
+      });
+      const summary = `Backup contains ${preview.facts} facts, ${preview.sessions} chats, and ${preview.messages} messages.`;
+      const replace = window.confirm(`${summary}\n\nPress OK to replace all current memory, or Cancel to merge it.`);
+      if (replace && !window.confirm("Replace will delete current memory first. Continue?")) return;
+      await requestJSON("/memory/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ backup, mode: replace ? "replace" : "merge" })
+      });
+      await refreshMemoryPanel();
+      await initializeSessions();
+    } catch (error) {
+      window.alert(error.message || "Could not import this backup.");
+    }
+  });
+  picker.click();
+}
+
+const exportMemoryButton = document.createElement("button");
+exportMemoryButton.type = "button";
+exportMemoryButton.id = "export-memory-btn";
+exportMemoryButton.textContent = "Export memory";
+exportMemoryButton.addEventListener("click", downloadMemory);
+clearMemoryButton.before(exportMemoryButton);
+
+const importMemoryButton = document.createElement("button");
+importMemoryButton.type = "button";
+importMemoryButton.id = "import-memory-btn";
+importMemoryButton.textContent = "Import memory";
+importMemoryButton.addEventListener("click", importMemory);
+clearMemoryButton.before(importMemoryButton);
+
 /* ---------- Events ---------- */
 setButtonState("send");
 newChatButton.addEventListener("click", () => createNewSession());
