@@ -71,7 +71,7 @@ def _strip_prompt_tags(text: str) -> str:
             return text
 
 
-def build_prompt(user_msg: str, language: str, *, user_name: str | None = None, history: str = "") -> str:
+def build_prompt(user_msg: str, language: str, *, user_name: str | None = None, history: str = "", facts: dict | None = None) -> str:
     format_rule = get_format_rule(user_msg).rstrip("\n")
     language_rule = (
         "Answer ONLY in Telugu."
@@ -85,9 +85,17 @@ def build_prompt(user_msg: str, language: str, *, user_name: str | None = None, 
         f"LANGUAGE RULE:\n{language_rule}",
     ]
 
-    # ponytail: user_name becomes a facts mapping when Task 14 adds structured facts.
+    known_facts = []
     if user_name:
-        blocks.append(f"KNOWN FACTS:\n- The user's name is {user_name}.")
+        known_facts.append(f"- The user's name is {user_name}.")
+    if facts:
+        known_facts.extend(
+            f"- {category}: {', '.join(values)}"
+            for category, values in facts.items()
+            if values
+        )
+    if known_facts:
+        blocks.append("KNOWN FACTS:\n" + "\n".join(known_facts))
 
     if history.strip():
         blocks.append(f"RECENT CONVERSATION:\n<conversation>\n{_strip_prompt_tags(history)}\n</conversation>")
