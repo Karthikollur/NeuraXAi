@@ -56,6 +56,8 @@ def ask_llm_stream(prompt):
                         raise OllamaError(str(data["error"]))
                     if "response" in data:
                         yield data["response"]
+        except (UnicodeDecodeError, json.JSONDecodeError) as err:
+            raise OllamaError("Ollama sent an invalid streaming response.") from err
         except requests.Timeout as err:
             raise OllamaError("Ollama timed out while streaming a reply.") from err
         except requests.ConnectionError as err:
