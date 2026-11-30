@@ -82,3 +82,46 @@ class TestChatShortcuts(unittest.TestCase):
                         "I'm NeuraXAi, a local AI assistant running on your computer.",
                     )
             get_name.assert_not_called()
+
+
+class TestChatPromptMemory(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        memory_file = Path(temp.name) / "memory.json"
+        memory_patcher = mock.patch.object(memory, "MEMORY_FILE", str(memory_file))
+        memory_patcher.start()
+        self.addCleanup(memory_patcher.stop)
+        llm_patcher = mock.patch.object(
+            app_module, "ask_llm_stream", return_value=iter(["A reply."])
+        )
+        self.llm = llm_patcher.start()
+        self.addCleanup(llm_patcher.stop)
+        self.client = app_module.app.test_client()
+
+        memory.save_user_name("Alex")
+        memory.save_message("user", "I like Python")
+        memory.save_message("assistant", "Python is a programming language.")
+        self.history_turn = "User: I like Python\nAssistant: Python is a programming language."
+
+    def test_memory_on_passes_name_and_history_to_llm(self):
+        response = self.client.post("/chat", json={"message": "Explain Python", "memory": True})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), "A reply.")
+        self.llm.assert_called_once()
+        prompt = self.llm.call_args.args[0]
+        self.assertIn("- The user's name is Alex.", prompt)
+        self.assertIn(self.history_turn, prompt)
+
+    def test_memory_off_excludes_name_and_history_from_llm(self):
+        response = self.client.post("/chat", json={"message": "Explain Python", "memory": False})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), "A reply.")
+        self.llm.assert_called_once()
+        prompt = self.llm.call_args.args[0]
+        self.assertNotIn("Alex", prompt)
+        self.assertNotIn(self.history_turn, prompt)
+        self.assertNotIn("KNOWN FACTS", prompt)
+        self.assertNotIn("RECENT CONVERSATION", prompt)
