@@ -73,6 +73,17 @@ class TestOllamaClient(unittest.TestCase):
                 self.assertEqual(str(raised.exception), expected)
                 self.assertEqual(response.close_calls, 1)
 
+    def test_malformed_stream_chunk_reports_protocol_error_and_closes(self):
+        for line in (b"not json", b"\\xff"):
+            with self.subTest(line=line):
+                response = FakeResponse(lines=[line])
+                self.post.return_value = response
+                with self.assertRaisesRegex(
+                    llm.OllamaError, "^Ollama sent an invalid streaming response\\.$"
+                ):
+                    list(llm.ask_llm_stream("hello"))
+                self.assertEqual(response.close_calls, 1)
+
     def test_stream_error_raises_after_earlier_chunk(self):
         response = FakeResponse(lines=[b'{"response":"first"}', b'{"error":"model failed"}'])
         self.post.return_value = response
