@@ -31,7 +31,7 @@ from core.memory import (
     session_exists,
     search_messages,
 )
-from core.prompt import build_prompt
+from core.prompt import build_messages
 
 
 app = Flask(
@@ -216,13 +216,18 @@ def chat():
 
         return Response(reply, mimetype="text/plain")
 
-    # Build the LLM prompt (memory OFF -> no name, no history)
-    history = get_history(session_id).strip() if memory_on else ""
-    user_name = get_user_name() if memory_on else None
-    prompt = build_prompt(user_msg, language, user_name=user_name, history=history, facts=get_facts() if memory_on else None)
+    # Build role-tagged context (memory OFF -> no name, history, or facts).
+    messages = build_messages(
+        user_msg,
+        language,
+        user_name=get_user_name() if memory_on else None,
+        history=get_session_messages(session_id) if memory_on else None,
+        facts=get_facts() if memory_on else None,
+        budget=config.CONTEXT_CHARS,
+    )
 
-    # Handle initial Ollama failures
-    chunks = iter(ask_llm_stream(prompt))
+    # Handle initial Ollama failures.
+    chunks = iter(ask_llm_stream(messages))
     try:
         first = next(chunks, "")
     except OllamaError as err:
