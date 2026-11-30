@@ -52,6 +52,8 @@ def ask_llm_stream(prompt):
             for line in response.iter_lines():
                 if line:
                     data = json.loads(line.decode("utf-8"))
+                    if not isinstance(data, dict):
+                        raise OllamaError("Ollama sent an invalid streaming response.")
                     if "error" in data:
                         raise OllamaError(str(data["error"]))
                     if "response" in data:
