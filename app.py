@@ -1,6 +1,7 @@
 
 from flask import Flask, Response, jsonify, render_template, request
 
+from core import config
 from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.language import detect_language
@@ -28,13 +29,21 @@ def index():
 
 @app.route("/chat", methods=["POST"])
 def chat():
-    data = request.json or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Request body must be a JSON object"), 400
 
     memory_on = data.get("memory", True)
     if not isinstance(memory_on, bool):
         return jsonify(error="memory must be true or false"), 400
 
-    user_msg = data.get("message", "").strip()
+    message = data.get("message", "")
+    if not isinstance(message, str):
+        return jsonify(error="message must be a string"), 400
+    if len(message) > config.MAX_MESSAGE_CHARS:
+        return jsonify(error=f"message must not exceed {config.MAX_MESSAGE_CHARS} characters"), 413
+
+    user_msg = message.strip()
 
     if not user_msg:
         return Response("", mimetype="text/plain")
@@ -90,4 +99,4 @@ def chat():
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="127.0.0.1", debug=config.DEBUG)
