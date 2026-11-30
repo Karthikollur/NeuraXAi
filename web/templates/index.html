@@ -17,10 +17,16 @@
 
 
   <!-- Chat Area -->
-  <main class="chat-container">
-    <div id="chat-box" class="chat-box">
-      <!-- Messages render here -->
-    </div>
+  <main class="app-layout">
+    <aside class="session-sidebar" aria-label="Chat sessions">
+      <button id="new-chat-btn" type="button">+ New chat</button>
+      <div id="session-list" class="session-list"></div>
+    </aside>
+    <section class="chat-container">
+      <div id="chat-box" class="chat-box">
+        <!-- Messages render here -->
+      </div>
+    </section>
   </main>
 
   <!-- Input Area -->

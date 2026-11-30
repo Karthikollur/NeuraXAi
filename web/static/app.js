@@ -3,6 +3,9 @@ const input = document.getElementById("message-input");
 const sendBtn = document.getElementById("send-btn");
 const memoryToggle = document.getElementById("memory-toggle");
 const memoryKey = "neuraxai.memory";
+const sessionKey = "neuraxai.session";
+const sessionList = document.getElementById("session-list");
+const newChatButton = document.getElementById("new-chat-btn");
 
 try {
   memoryToggle.checked = localStorage.getItem(memoryKey) !== "false";
@@ -22,6 +25,99 @@ memoryToggle.addEventListener("change", () => {
 let controller = null;
 let isGenerating = false;
 let shouldAutoScroll = true;
+let activeSessionId = null;
+
+async function requestJSON(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || "The session request failed.");
+  }
+  return response.status === 204 ? null : response.json();
+}
+
+function rememberSession(sessionId) {
+  activeSessionId = sessionId;
+  try {
+    localStorage.setItem(sessionKey, String(sessionId));
+  } catch {
+    // The session still works for this page load.
+  }
+}
+
+function renderSessions(sessions) {
+  sessionList.replaceChildren();
+  sessions.forEach((session) => {
+    const row = document.createElement("div");
+    row.className = "session-row";
+
+    const select = document.createElement("button");
+    select.type = "button";
+    select.className = "session-select";
+    select.textContent = session.title;
+    select.classList.toggle("active", session.id === activeSessionId);
+    select.addEventListener("click", () => activateSession(session.id));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "session-delete";
+    remove.textContent = "×";
+    remove.title = "Delete chat";
+    remove.setAttribute("aria-label", `Delete ${session.title}`);
+    remove.addEventListener("click", () => removeSession(session.id));
+
+    row.append(select, remove);
+    sessionList.append(row);
+  });
+}
+
+async function refreshSessions() {
+  const data = await requestJSON("/sessions");
+  renderSessions(data.sessions);
+  return data.sessions;
+}
+
+async function activateSession(sessionId) {
+  const data = await requestJSON(`/sessions/${sessionId}/messages`);
+  rememberSession(sessionId);
+  chatBox.replaceChildren();
+  data.messages.forEach((message) => addMessage(message.content, message.role === "user" ? "user" : "ai"));
+  shouldAutoScroll = true;
+  scrollBottom(true);
+  await refreshSessions();
+}
+
+async function createNewSession() {
+  const session = await requestJSON("/sessions", { method: "POST" });
+  await activateSession(session.id);
+}
+
+async function removeSession(sessionId) {
+  await requestJSON(`/sessions/${sessionId}`, { method: "DELETE" });
+  const sessions = await refreshSessions();
+  if (sessionId === activeSessionId) {
+    if (sessions.length) {
+      await activateSession(sessions[0].id);
+    } else {
+      await createNewSession();
+    }
+  }
+}
+
+async function initializeSessions() {
+  try {
+    const sessions = await refreshSessions();
+    const saved = Number(localStorage.getItem(sessionKey));
+    const selected = sessions.find((session) => session.id === saved) || sessions[0];
+    if (selected) {
+      await activateSession(selected.id);
+    } else {
+      await createNewSession();
+    }
+  } catch {
+    chatBox.textContent = "Could not load chat sessions. Refresh and try again.";
+  }
+}
 
 /* ---------- Detect manual scroll ---------- */
 chatBox.addEventListener("scroll", () => {
@@ -191,7 +287,8 @@ async function sendMessage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         message: msg,
-        memory: memoryToggle.checked
+        memory: memoryToggle.checked,
+        session_id: activeSessionId
       }),
       signal: myController.signal
     });
@@ -223,6 +320,7 @@ async function sendMessage() {
       renderReply(aiDiv, fullText);
       scrollBottom();
     }
+    await refreshSessions();
   } catch (err) {
     if (err.name === "AbortError") {
       const note = document.createElement("div");
@@ -245,6 +343,8 @@ async function sendMessage() {
 
 /* ---------- Events ---------- */
 setButtonState("send");
+newChatButton.addEventListener("click", () => createNewSession());
+initializeSessions();
 
 sendBtn.addEventListener("click", () => {
   if (isGenerating) {

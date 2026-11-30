@@ -28,9 +28,85 @@ body {
   font-weight: 600;
 }
 
+/* Chat layout */
+.app-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.session-sidebar {
+  width: 240px;
+  flex: 0 0 240px;
+  padding: 14px;
+  background: #202123;
+  border-right: 1px solid #444;
+  overflow-y: auto;
+}
+
+#new-chat-btn,
+.session-select,
+.session-delete {
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+}
+
+#new-chat-btn {
+  width: 100%;
+  padding: 10px;
+  border-radius: 7px;
+  background: #19c37d;
+  color: #10241b;
+  font-weight: 700;
+}
+
+.session-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.session-row {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+}
+
+.session-select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-select:hover,
+.session-select.active {
+  background: #444654;
+}
+
+.session-delete {
+  width: 28px;
+  border-radius: 6px;
+  background: transparent;
+  color: #c5c6ce;
+  font-size: 20px;
+}
+
+.session-delete:hover {
+  background: #512b30;
+  color: #fff;
+}
+
 /* Chat container */
 .chat-container {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   padding: 20px 0;
 }
@@ -247,6 +323,18 @@ body {
 
 /* Mobile responsiveness */
 @media (max-width: 600px) {
+  .app-layout {
+    flex-direction: column;
+  }
+
+  .session-sidebar {
+    width: 100%;
+    flex-basis: auto;
+    max-height: 150px;
+    border-right: 0;
+    border-bottom: 1px solid #444;
+  }
+
   .message,
   .ai,
   .user {
