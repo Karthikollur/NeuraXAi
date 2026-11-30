@@ -72,12 +72,14 @@ def chat():
     session_id = data.get("session_id", 1)
     if isinstance(session_id, bool) or not isinstance(session_id, int) or session_id < 1:
         return jsonify(error="session_id must be a positive integer"), 400
-    if not session_exists(session_id):
-        return jsonify(error="session not found"), 404
-
     memory_on = data.get("memory", True)
     if not isinstance(memory_on, bool):
         return jsonify(error="memory must be true or false"), 400
+    # Preserve the memory-OFF guarantee for the legacy default session: it
+    # should not create the database merely to validate an otherwise empty turn.
+    if session_id != 1 or memory_on:
+        if not session_exists(session_id):
+            return jsonify(error="session not found"), 404
 
     message = data.get("message", "")
     if not isinstance(message, str):
