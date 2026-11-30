@@ -84,6 +84,71 @@ body {
   display: inline-block;
 }
 
+.message ul {
+  padding-left: 1.4em;
+}
+
+.message li {
+  white-space: normal;
+}
+
+.code-block {
+  background: #1e1e1e;
+  border-radius: 8px;
+  margin: 0.5em 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: #2b2c32;
+  color: #c5c6ce;
+  font-size: 0.8em;
+  overflow-wrap: anywhere;
+}
+
+.copy-btn {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.copy-btn:focus-visible {
+  outline: 2px solid #c5c6ce;
+}
+
+.code-block pre {
+  overflow-x: auto;
+  white-space: pre;
+  padding: 10px 12px;
+}
+
+.code-block pre,
+.code-block code {
+  font-family: monospace;
+}
+
+.message.error {
+  background: #512b30;
+  border: 1px solid #ef4444;
+}
+
+.stopped-note {
+  margin-top: 0.4em;
+  color: #c5c6ce;
+  font-style: italic;
+}
+
 /* ===================== */
 /* Input area */
 /* ===================== */

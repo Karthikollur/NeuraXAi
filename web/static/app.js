@@ -45,79 +45,123 @@ input.addEventListener("input", () => {
 
 /* ---------- Button state ---------- */
 function setButtonState(state) {
-  if (state === "stop") {
-    sendBtn.innerText = "⏹";
-    sendBtn.style.background = "#ef4444";
-  } else {
-    sendBtn.innerText = "➤";
-    sendBtn.style.background = "#19c37d";
-  }
+  const stopping = state === "stop";
+  const label = stopping ? "Stop generating" : "Send message";
+  sendBtn.textContent = stopping ? "⏹" : "➤";
+  sendBtn.style.background = stopping ? "#ef4444" : "";
+  sendBtn.setAttribute("aria-label", label);
+  sendBtn.title = label;
 }
 
-/* ---------- AI text formatter ---------- */
-function formatAIResponse(text) {
-
-  const codeBlocks = [];
-  let tempText = text.replace(
-    /```(\w+)?\n([\s\S]*?)```/g,
-    (_, lang, code) => {
-      const id = codeBlocks.length;
-      codeBlocks.push({ lang: lang || "code", code });
-      return `[[CODE_${id}]]`;
+/* ---------- AI reply renderer ---------- */
+function renderReply(container, text) {
+  function appendInline(parent, value) {
+    const parts = value.split("**");
+    if (parts.length % 2 === 0) {
+      const unclosed = parts.pop();
+      parts[parts.length - 1] += `**${unclosed}`;
     }
-  );
 
-  tempText = tempText
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+    parts.forEach((part, index) => {
+      if (index % 2 === 0) {
+        if (part) parent.append(part);
+      } else {
+        const strong = document.createElement("strong");
+        strong.textContent = part;
+        parent.append(strong);
+      }
+    });
+  }
 
-  tempText = tempText.replace(/(?:^|\n)[*-] (.*)/g, "<li>$1</li>");
-  tempText = tempText.replace(/(<li>.*<\/li>)/gs, "<ul>$1</ul>");
+  function appendProse(prose, afterCode, beforeCode) {
+    const lines = prose.split("\n");
+    if (afterCode && lines[0] === "") lines.shift();
+    if (beforeCode && lines[lines.length - 1] === "") lines.pop();
 
-  tempText = tempText.replace(/\n/g, "<br>");
+    let textLines = [];
+    let list = null;
 
-  codeBlocks.forEach((b, i) => {
-    const safeCode = b.code
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+    for (const line of lines) {
+      const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+      if (!bullet) {
+        list = null;
+        textLines.push(line);
+        continue;
+      }
 
-    tempText = tempText.replace(
-      `[[CODE_${i}]]`,
-      `
-      <div class="code-block">
-        <div class="code-header">
-          <span class="code-lang">${b.lang}</span>
-          <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-        </div>
-        <pre><code>${safeCode}</code></pre>
-      </div>
-      `
-    );
+      if (!list) {
+        appendInline(container, textLines.join("\n"));
+        textLines = [];
+        list = document.createElement("ul");
+        container.append(list);
+      }
+
+      const item = document.createElement("li");
+      appendInline(item, bullet[1]);
+      list.append(item);
+    }
+
+    appendInline(container, textLines.join("\n"));
+  }
+
+  function appendCode(fence) {
+    const newline = fence.indexOf("\n");
+    const language = (newline === -1 ? fence : fence.slice(0, newline)).trim();
+    const code = newline === -1 ? "" : fence.slice(newline + 1).replace(/\n$/, "");
+
+    const block = document.createElement("div");
+    block.className = "code-block";
+    const header = document.createElement("div");
+    header.className = "code-header";
+    const label = document.createElement("span");
+    label.className = "code-lang";
+    label.textContent = language || "code";
+    const copy = document.createElement("button");
+    copy.className = "copy-btn";
+    copy.type = "button";
+    copy.textContent = "Copy";
+    let resetCopyLabel;
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(code);
+        copy.textContent = "Copied!";
+      } catch {
+        copy.textContent = "Copy failed";
+      }
+      clearTimeout(resetCopyLabel);
+      resetCopyLabel = setTimeout(() => (copy.textContent = "Copy"), 1500);
+    });
+
+    const pre = document.createElement("pre");
+    const codeElement = document.createElement("code");
+    codeElement.textContent = code;
+    pre.append(codeElement);
+    header.append(label, copy);
+    block.append(header, pre);
+    container.append(block);
+  }
+
+  // ponytail: Re-render the full reply per streamed chunk. Switch to incremental rendering if long replies lag.
+  container.replaceChildren();
+  const parts = text.split("```");
+  parts.forEach((part, index) => {
+    if (index % 2 === 0) {
+      appendProse(part, index > 0, index < parts.length - 1);
+    } else {
+      appendCode(part);
+    }
   });
-
-  return tempText;
-}
-
-/* ---------- Copy code ---------- */
-function copyCode(btn) {
-  const code = btn.closest(".code-block").querySelector("code").innerText;
-  navigator.clipboard.writeText(code);
-  btn.innerText = "Copied!";
-  setTimeout(() => (btn.innerText = "Copy"), 1500);
 }
 
 /* ---------- Message creator ---------- */
-function addMessage(text, cls, isAI = false) {
+function addMessage(text, cls) {
   const div = document.createElement("div");
   div.className = "message " + cls;
 
-  if (isAI) {
-    div.innerHTML = formatAIResponse(text);
+  if (cls === "ai") {
+    renderReply(div, text);
   } else {
-    div.innerText = text;
+    div.textContent = text;
   }
 
   chatBox.appendChild(div);
@@ -127,14 +171,6 @@ function addMessage(text, cls, isAI = false) {
 
 /* ---------- Send / Stop ---------- */
 async function sendMessage() {
-
-  if (isGenerating) {
-    controller.abort();
-    isGenerating = false;
-    setButtonState("send");
-    return;
-  }
-
   const msg = input.value.trim();
   if (!msg) return;
 
@@ -142,9 +178,10 @@ async function sendMessage() {
   input.value = "";
   input.style.height = "auto";
 
-  const aiDiv = addMessage("", "ai", true);
+  const aiDiv = addMessage("", "ai");
 
-  controller = new AbortController();
+  const myController = new AbortController();
+  controller = myController;
   isGenerating = true;
   setButtonState("stop");
 
@@ -156,7 +193,7 @@ async function sendMessage() {
         message: msg,
         memory: memoryToggle.checked
       }),
-      signal: controller.signal
+      signal: myController.signal
     });
 
     if (!response.ok) {
@@ -169,42 +206,59 @@ async function sendMessage() {
       } catch (err) {
         if (err.name === "AbortError") throw err;
       }
+      aiDiv.classList.add("error");
       aiDiv.textContent = message;
-    } else {
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let fullText = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        fullText += decoder.decode(value, { stream: true });
-        aiDiv.innerHTML = formatAIResponse(fullText);
-        scrollBottom();
-      }
+      return;
     }
 
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let fullText = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      fullText += decoder.decode(value, { stream: true });
+      renderReply(aiDiv, fullText);
+      scrollBottom();
+    }
   } catch (err) {
     if (err.name === "AbortError") {
-      aiDiv.innerHTML += "<br><em>Generation stopped</em>";
+      const note = document.createElement("div");
+      note.className = "stopped-note";
+      note.textContent = "Generation stopped";
+      aiDiv.append(note);
+      scrollBottom();
     } else {
+      aiDiv.classList.add("error");
       aiDiv.textContent = "Could not complete the chat request. Try again.";
     }
+  } finally {
+    if (controller === myController) {
+      controller = null;
+      isGenerating = false;
+      setButtonState("send");
+    }
   }
-
-  isGenerating = false;
-  setButtonState("send");
 }
 
 /* ---------- Events ---------- */
-sendBtn.onclick = sendMessage;
+setButtonState("send");
+
+sendBtn.addEventListener("click", () => {
+  if (isGenerating) {
+    controller.abort();
+    return;
+  }
+  sendMessage();
+});
 
 input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.shiftKey) return;
 
   if (e.key === "Enter") {
     e.preventDefault();
-    sendMessage();
+    if (!isGenerating) sendMessage();
   }
 });
