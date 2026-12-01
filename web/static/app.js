@@ -3,6 +3,8 @@ const input = document.getElementById("message-input");
 const sendBtn = document.getElementById("send-btn");
 const memoryToggle = document.getElementById("memory-toggle");
 const memoryKey = "neuraxai.memory";
+const suggestionsKey = "neuraxai.suggestions";
+const suggestionsToggle = document.getElementById("suggestions-toggle");
 const sessionKey = "neuraxai.session";
 const sessionList = document.getElementById("session-list");
 const newChatButton = document.getElementById("new-chat-btn");
@@ -15,17 +17,46 @@ const searchResults = document.getElementById("search-results");
 
 try {
   memoryToggle.checked = localStorage.getItem(memoryKey) !== "false";
+  suggestionsToggle.checked = localStorage.getItem(suggestionsKey) !== "false";
 } catch {
   // Keep the HTML default when storage is unavailable.
 }
 
 memoryToggle.addEventListener("change", () => {
-  try {
-    localStorage.setItem(memoryKey, String(memoryToggle.checked));
-  } catch {
-    // The checkbox still controls requests on this page.
-  }
+  try { localStorage.setItem(memoryKey, String(memoryToggle.checked)); } catch {}
 });
+suggestionsToggle.addEventListener("change", () => {
+  try { localStorage.setItem(suggestionsKey, String(suggestionsToggle.checked)); } catch {}
+});
+
+async function showSuggestions(message, reply, parent) {
+  if (!memoryToggle.checked || !suggestionsToggle.checked || !reply) return;
+  try {
+    const { suggestions } = await requestJSON("/suggestions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, reply, memory: true })
+    });
+    suggestions.forEach((suggestion) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "memory-suggestion";
+      chip.textContent = "Save to memory: " + suggestion.category + " — " + suggestion.value;
+      chip.addEventListener("click", async () => {
+        await requestJSON("/suggestions/approve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(suggestion)
+        });
+        chip.remove();
+        if (!memoryPanel.hidden) await refreshMemoryPanel();
+      });
+      parent.append(chip);
+    });
+  } catch {
+    // Suggestions are optional and must never interrupt chat.
+  }
+}
 
 /* ---------- Global state ---------- */
 let controller = null;
@@ -377,6 +408,7 @@ async function sendMessage() {
       renderReply(aiDiv, fullText);
       scrollBottom();
     }
+    await showSuggestions(msg, fullText + decoder.decode(), aiDiv);
     await refreshSessions();
   } catch (err) {
     if (err.name === "AbortError") {
