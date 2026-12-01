@@ -5,6 +5,8 @@ const memoryToggle = document.getElementById("memory-toggle");
 const memoryKey = "neuraxai.memory";
 const suggestionsKey = "neuraxai.suggestions";
 const suggestionsToggle = document.getElementById("suggestions-toggle");
+const modelSelect = document.getElementById("model-select");
+const modelKey = "neuraxai-model";
 const sessionKey = "neuraxai.session";
 const DEFAULT_SESSION_ID = 1; // the server refuses to delete it
 const sessionList = document.getElementById("session-list");
@@ -233,6 +235,26 @@ searchInput.addEventListener("input", () => {
   searchTimer = setTimeout(searchSessions, 200);
 });
 
+async function initializeModels() {
+  try {
+    const { models } = await requestJSON("/models");
+    const remembered = localStorage.getItem(modelKey);
+    modelSelect.replaceChildren();
+    models.forEach((model) => {
+      const option = document.createElement("option");
+      option.value = model.name;
+      option.textContent = model.name + " — " + model.purpose;
+      modelSelect.append(option);
+    });
+    if (remembered && models.some((model) => model.name === remembered)) modelSelect.value = remembered;
+    modelSelect.disabled = models.length === 0;
+  } catch {
+    modelSelect.replaceChildren(new Option("Models unavailable", ""));
+    modelSelect.disabled = true;
+  }
+}
+modelSelect.addEventListener("change", () => localStorage.setItem(modelKey, modelSelect.value));
+
 /* ---------- Detect manual scroll ---------- */
 chatBox.addEventListener("scroll", () => {
   const nearBottom =
@@ -402,6 +424,7 @@ async function sendMessage() {
       body: JSON.stringify({
         message: msg,
         memory: memoryToggle.checked,
+        ...(modelSelect.value ? { model: modelSelect.value } : {}),
         // Before sessions load, let the server use its default chat.
         ...(activeSessionId === null ? {} : { session_id: activeSessionId })
       }),
@@ -526,6 +549,7 @@ clearMemoryButton.addEventListener("click", async () => {
   }
   await refreshMemoryPanel();
   await initializeSessions();
+initializeModels();
 });
 
 
