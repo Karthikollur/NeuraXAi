@@ -37,6 +37,23 @@ class TestDetectLanguage(unittest.TestCase):
             ("Repeated single ambiguous word", "Peru Peru", "english"),
             ("Substring must not match whole word", "antenna", "english"),
             ("Substring peruvian must not match peru", "Peruvian food", "english"),
+            # One non-Telugu-only word must not flip English to Telugu.
+            ("Unna is a German city", "Tell me about Unna, Germany", "english"),
+            ("miru is also Japanese", "What does miru mean in Japanese?", "english"),
+            ("enti is also Italian", "gli enti pubblici", "english"),
+            ("manam is also a film title", "Is Manam a good movie?", "english"),
+            ("undi on its own", "What is an undi?", "english"),
+            # Short tokens common in English must not combine into Telugu.
+            ("lo-fi and GA", "Best lo-fi playlists in Atlanta, GA", "english"),
+            ("em and GA", "Is the em feature GA yet?", "english"),
+            ("em dash and GA", "em dash vs en dash in GA style guide", "english"),
+            ("Idi Amin and GA", "Who was Idi Amin? Was he in GA?", "english"),
+            ("Lo and Mari", "Lo and behold, Mari came", "english"),
+            # Weak words still count alongside an ambiguous or unambiguous one.
+            ("Roman Telugu idi enti", "idi enti?", "telugu"),
+            ("Roman Telugu ela unnaru", "Ela unnaru?", "telugu"),
+            ("Roman Telugu idi ekkada undi", "Idi ekkada undi?", "telugu"),
+            ("Roman Telugu two ambiguous moved words", "Manam ekkada unna?", "telugu"),
         ]
         for label, text, expected in cases:
             with self.subTest(label=label, text=text):
