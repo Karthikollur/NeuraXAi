@@ -215,14 +215,12 @@ def approve_suggestion():
     return jsonify(facts=list_memory_facts()), 201
 
 
-def _save_and_summarize(role, content, session_id):
-    save_message(role, content, session_id)
-    if role == "assistant":
-        try:
-            maybe_summarize(session_id, config.CONTEXT_CHARS)
-        except OllamaError:
-            # Summary creation is optional; normal context trimming still works.
-            pass
+def _summarize_quietly(session_id):
+    try:
+        maybe_summarize(session_id, config.CONTEXT_CHARS)
+    except OllamaError:
+        # Summary creation is optional; normal context trimming still works.
+        pass
 
 
 @app.route("/chat", methods=["POST"])
@@ -315,16 +313,20 @@ def chat():
     except OllamaError as err:
         return jsonify(error=str(err)), 503
 
-    return Response(
+    response = Response(
         stream_reply(
             chunks,
             first,
             user_msg,
             memory_on,
-            lambda role, content: _save_and_summarize(role, content, session_id),
+            lambda role, content: save_message(role, content, session_id),
         ),
         mimetype="text/plain",
     )
+    if memory_on:
+        # Summarize after the reply has been delivered, so the user never waits for it.
+        response.call_on_close(lambda: _summarize_quietly(session_id))
+    return response
 
 
 if __name__ == "__main__":

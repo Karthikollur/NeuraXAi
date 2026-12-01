@@ -1,5 +1,7 @@
 """Create and persist compact summaries for long session histories."""
 
+import threading
+
 from core.llm import OllamaError, ask_llm
 from core.memory import (
     get_session_message_records,
@@ -8,18 +10,32 @@ from core.memory import (
 )
 
 _SUMMARY_TARGET_CHARS = 1200
+# Summarize once the history not yet covered by the summary passes this share
+# of the context budget, then fold in everything except the newest
+# _KEEP_SHARE. The gap between the two shares is what lets several turns pass
+# before the next summary, instead of one model call per turn. The prompt
+# itself still fills the whole budget with recent messages, so turns between
+# the summary and the prompt's history are never lost.
+_TRIGGER_SHARE = 0.6
+_KEEP_SHARE = 1 / 3
+
+# Summaries run after the reply is delivered, so the user can send the next
+# message while one is still being written. One summary per session at a time:
+# a second one would start from the stale summary and repeat the work.
+_IN_PROGRESS = set()
+_IN_PROGRESS_LOCK = threading.Lock()
 
 
 def _cost(message):
     return len(message["role"]) + len(message["content"]) + 8
 
 
-def _retained_tail(records, budget):
-    """Keep the newest complete messages within half the context budget."""
+def _retained_tail(records, limit):
+    """Keep the newest complete messages within ``limit`` characters."""
     used, tail = 0, []
     for record in reversed(records):
         size = _cost(record)
-        if tail and used + size > budget // 2:
+        if tail and used + size > limit:
             break
         tail.insert(0, record)
         used += size
@@ -39,13 +55,26 @@ def _source_text(summary, records):
 
 def maybe_summarize(session_id, budget):
     """Summarize newly evicted turns once; return None when no update is needed."""
-    records = get_session_message_records(session_id)
-    if sum(_cost(record) for record in records) <= budget:
-        return None
+    with _IN_PROGRESS_LOCK:
+        if session_id in _IN_PROGRESS:
+            return None
+        _IN_PROGRESS.add(session_id)
+    try:
+        return _summarize(session_id, budget)
+    finally:
+        with _IN_PROGRESS_LOCK:
+            _IN_PROGRESS.discard(session_id)
 
+
+def _summarize(session_id, budget):
+    records = get_session_message_records(session_id)
     existing = get_session_summary(session_id)
     through = existing["through_message_id"] if existing else 0
-    tail = _retained_tail(records, budget)
+    unsummarized = [record for record in records if record["id"] > through]
+    if sum(_cost(record) for record in unsummarized) <= budget * _TRIGGER_SHARE:
+        return None
+
+    tail = _retained_tail(records, budget * _KEEP_SHARE)
     cutoff = tail[0]["id"] - 1 if tail else records[-1]["id"]
     pending = [record for record in records if through < record["id"] <= cutoff]
     if not pending:
@@ -64,5 +93,18 @@ def maybe_summarize(session_id, budget):
     ]).strip()
     if not response:
         raise OllamaError("Ollama returned an empty summary.")
-    save_session_summary(session_id, response[:_SUMMARY_TARGET_CHARS], cutoff)
-    return response
+    summary = _shorten(response)
+    save_session_summary(session_id, summary, cutoff)
+    return summary
+
+
+def _shorten(text):
+    """Cap the summary, ending at a sentence or line break rather than mid-word."""
+    if len(text) <= _SUMMARY_TARGET_CHARS:
+        return text
+    cut = text[:_SUMMARY_TARGET_CHARS]
+    end = max(cut.rfind(". "), cut.rfind(".\n"), cut.rfind("\n"))
+    if end >= _SUMMARY_TARGET_CHARS // 2:
+        return cut[: end + 1].rstrip()
+    space = cut.rfind(" ")
+    return (cut[:space] if space >= _SUMMARY_TARGET_CHARS // 2 else cut).rstrip() + "…"

@@ -137,6 +137,8 @@ def save_session_summary(session_id: int, content: str, through_message_id: int)
             ON CONFLICT(session_id) DO UPDATE SET
                 content = excluded.content,
                 through_message_id = excluded.through_message_id
+            -- Never replace a summary with one that covers fewer messages.
+            WHERE excluded.through_message_id > session_summaries.through_message_id
             """,
             (session_id, content, through_message_id),
         )
