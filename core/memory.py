@@ -162,6 +162,11 @@ def get_facts():
     }
 
 
+def _fact_key(value: str) -> str:
+    """Compare fact values ignoring case and trailing sentence punctuation."""
+    return value.rstrip(".,;:!? ").casefold()
+
+
 def add_fact(category: str, value: str) -> bool:
     value = " ".join(value.split())
     if not value:
@@ -171,7 +176,7 @@ def add_fact(category: str, value: str) -> bool:
         values = db.decode_value(row[0]) if row else []
         if not isinstance(values, list):
             values = []
-        if any(item.casefold() == value.casefold() for item in values):
+        if any(_fact_key(item) == _fact_key(value) for item in values):
             return False
         values.append(value)
         conn.execute(
@@ -191,7 +196,7 @@ def remove_fact(category: str, value: str) -> bool:
         values = db.decode_value(row[0]) if row else []
         if not isinstance(values, list):
             return False
-        kept = [item for item in values if item.casefold() != value.casefold()]
+        kept = [item for item in values if _fact_key(item) != _fact_key(value)]
         if len(kept) == len(values):
             return False
         if kept:
