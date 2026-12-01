@@ -2,6 +2,8 @@ import unittest
 from unittest import mock
 
 import app as app_module
+from core import config
+from core.tokens import message_tokens
 
 
 class TestModelsAPI(unittest.TestCase):
@@ -26,3 +28,29 @@ class TestModelsAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(stream.call_args.kwargs["model"], "phi3:mini")
         self.assertEqual(stream.call_args.kwargs["options"], selected["options"])
+
+    def test_history_budget_follows_the_selected_models_window(self):
+        history = []
+        for number in range(150):
+            history += [{"role": "user", "content": f"question {number} about python loops and lists"},
+                        {"role": "assistant", "content": f"answer {number} with a short explanation of loops"}]
+        sent = {}
+        def capture(messages, **kwargs):
+            sent[kwargs.get("model")] = messages
+            return iter(["ok"])
+        models = {"phi3:mini": 4096, "qwen3.5:4b": 8192}
+        def resolve(name):
+            return {"name": name, "context_tokens": models[name], "options": {"num_ctx": models[name]}}
+        with mock.patch.object(config, "NUM_CTX", 8192), mock.patch.object(config, "CONTEXT_TOKENS", config.context_budget(8192)), \
+                mock.patch.object(app_module, "get_session_messages", return_value=history), \
+                mock.patch.object(app_module, "resolve_model", side_effect=resolve), \
+                mock.patch.object(app_module, "ask_llm_stream", side_effect=capture):
+            for name in models:
+                response = self.client.post("/chat", json={"message": "Explain Python", "memory": True, "model": name})
+                response.get_data(); response.close()
+        for name, window in models.items():
+            with self.subTest(model=name):
+                used = sum(message_tokens(message) for message in sent[name])
+                self.assertLessEqual(used, config.context_budget(window))
+        # The larger window keeps more history than the 4k model.
+        self.assertGreater(len(sent["qwen3.5:4b"]), len(sent["phi3:mini"]))
