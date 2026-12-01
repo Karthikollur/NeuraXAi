@@ -13,7 +13,7 @@ from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import SUGGESTION_FORMAT, parse, reply as fact_reply, suggested_facts
 from core.language import detect_language
-from core.llm import OllamaError, ask_llm, ask_llm_stream
+from core.llm import OllamaError, ask_llm, ask_llm_stream, list_models, resolve_model
 from core.memory import (
     create_session,
     delete_session,
@@ -66,6 +66,14 @@ def request_too_large(_error):
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/models")
+def models():
+    try:
+        return jsonify(models=list_models())
+    except OllamaError as err:
+        return jsonify(error=str(err)), 503
 
 
 @app.route("/sessions", methods=["GET", "POST"])
@@ -299,6 +307,27 @@ def chat():
 
         return Response(reply, mimetype="text/plain")
 
+    # Validate an explicit UI choice just before a model-backed reply. Shortcut,
+    # command and name-capture replies deliberately need no Ollama connection.
+    requested_model = data.get("model")
+    selected_model = None
+    budget = config.CONTEXT_TOKENS
+    if requested_model is not None:
+        if not isinstance(requested_model, str) or not requested_model.strip():
+            return jsonify(error="model must be a non-empty string"), 400
+        try:
+            selected_model = resolve_model(requested_model)
+        except OllamaError as err:
+            return jsonify(error=str(err)), 503
+        if selected_model is None:
+            return jsonify(error=f'Model "{requested_model}" is not installed'), 400
+        # Fit history to the chosen model's window, not the global default.
+        budget = config.context_budget(
+            selected_model.get("context_tokens")
+            or selected_model["options"].get("num_ctx")
+            or config.NUM_CTX
+        )
+
     # Build role-tagged context (memory OFF -> no name, history, or facts).
     messages = build_messages(
         user_msg,
@@ -307,11 +336,23 @@ def chat():
         history=get_session_messages(session_id) if memory_on else None,
         facts=get_facts() if memory_on else None,
         summary=(get_session_summary(session_id) or {}).get("content") if memory_on else None,
-        budget=config.CONTEXT_TOKENS,
+        budget=budget,
     )
 
+    if selected_model is None:
+        # Retain the legacy call shape for the configured default model. This
+        # keeps integrations that wrap ask_llm_stream (including eval runs)
+        # working while explicit picker selections use their own options.
+        stream = ask_llm_stream(messages)
+    else:
+        stream = ask_llm_stream(
+            messages,
+            model=selected_model["name"],
+            options=selected_model["options"],
+        )
+
     # Handle initial Ollama failures.
-    chunks = iter(ask_llm_stream(messages))
+    chunks = iter(stream)
     try:
         first = next(chunks, "")
     except OllamaError as err:
