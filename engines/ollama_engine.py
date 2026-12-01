@@ -49,7 +49,7 @@ class OllamaEngine(Engine):
         except (requests.ConnectionError, requests.Timeout) as err:
             raise self._unreachable() from err
 
-    def chat_stream(self, messages: Sequence[Message], *, options: dict[str, Any] | None = None) -> Iterator[str]:
+    def chat_stream(self, messages: Sequence[Message], *, options: dict[str, Any] | None = None, metrics: dict | None = None) -> Iterator[str]:
         response = self._request({"model": self.model, "messages": messages, "stream": True, "think": False, "options": self._options(options)}, True)
         try:
             self._raise_for_status(response)
@@ -60,7 +60,10 @@ class OllamaEngine(Engine):
                     if not isinstance(data, dict): raise EngineError("Ollama sent an invalid streaming response.")
                     if "error" in data: raise EngineError(str(data["error"]))
                     if data.get("done"):
-                        self._warn_prompt(data); continue
+                        self._warn_prompt(data)
+                        if metrics is not None:
+                            self._save_stream_metrics(data, metrics)
+                        continue
                     message = data.get("message")
                     if not isinstance(message, dict) or not isinstance(message.get("content"), str): raise EngineError("Ollama sent an invalid streaming response.")
                     yield message["content"]
@@ -104,3 +107,15 @@ class OllamaEngine(Engine):
         used=data.get("prompt_eval_count")
         if isinstance(used, int) and used > config.CONTEXT_TOKENS:
             _LOG.warning("Prompt used %d tokens, more than the %d-token context budget.", used, config.CONTEXT_TOKENS)
+
+    @staticmethod
+    def _save_stream_metrics(data, metrics):
+        """Copy only aggregate Ollama response statistics to the caller."""
+        tokens = data.get("eval_count")
+        duration_ns = data.get("eval_duration")
+        if isinstance(tokens, int) and tokens >= 0:
+            metrics["output_tokens"] = tokens
+        if isinstance(duration_ns, int) and duration_ns > 0:
+            metrics["eval_duration_ns"] = duration_ns
+            if isinstance(tokens, int) and tokens >= 0:
+                metrics["tokens_per_second"] = tokens / (duration_ns / 1_000_000_000)
