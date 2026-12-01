@@ -1,7 +1,7 @@
 
 import json
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Request, Response, jsonify, render_template, request
 
 from core import config, db, memory
 from core.backup import (
@@ -36,11 +36,22 @@ from core.prompt import build_messages
 from core.summary import maybe_summarize
 
 
+class _Request(Request):
+    """Apply the larger backup cap to /memory/import and the app-wide cap elsewhere."""
+
+    @property
+    def max_content_length(self):
+        if self.path == "/memory/import":
+            return config.MAX_IMPORT_BYTES
+        return super().max_content_length
+
+
 app = Flask(
     __name__,
     template_folder="web/templates",
     static_folder="web/static"
 )
+app.request_class = _Request
 
 # Reject oversized bodies before they are read. A JSON-escaped character can
 # take up to 12 bytes ("\ud83d\ude00"), plus room for the other fields.

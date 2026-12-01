@@ -88,5 +88,9 @@ READ_TIMEOUT = _read("NEURAXAI_READ_TIMEOUT", 120.0, _timeout)
 TEMPERATURE = _read("NEURAXAI_TEMPERATURE", 0.7, _temperature)
 MAX_MESSAGE_CHARS = _read("NEURAXAI_MAX_MESSAGE_CHARS", 4000, lambda value: _positive(int(value)))
 CONTEXT_CHARS = _read("NEURAXAI_CONTEXT_CHARS", 16000, lambda value: _positive(int(value)))
+# A memory backup holds all chat history, so it gets a far larger cap than a chat message.
+MAX_IMPORT_BYTES = _read(
+    "NEURAXAI_MAX_IMPORT_BYTES", 50 * 1024 * 1024, lambda value: _positive(int(value))
+)
 DEBUG = _read("NEURAXAI_DEBUG", False, _boolean)
 DATA_DIR = _read("NEURAXAI_DATA_DIR", str(_PROJECT_ROOT / "data"), _data_dir)

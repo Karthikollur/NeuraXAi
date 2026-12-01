@@ -36,7 +36,7 @@ def _validate(payload):
         for message in session["messages"]:
             if not (
                 isinstance(message, dict)
-                and isinstance(message.get("role"), str)
+                and message.get("role") in {"user", "assistant"}
                 and isinstance(message.get("content"), str)
                 and isinstance(message.get("created_at"), str)
             ):
@@ -121,7 +121,9 @@ def _insert_replace(conn, facts, sessions):
                 for message in session["messages"]
             ),
         )
-    if not sessions:
+    # /chat without a session_id, clear_memory() and session deletion all rely
+    # on the default chat existing, even if the backup didn't include it.
+    if db.DEFAULT_SESSION not in {session["id"] for session in sessions}:
         conn.execute(
             "INSERT INTO sessions (id, title) VALUES (?, 'Default')",
             (db.DEFAULT_SESSION,),
