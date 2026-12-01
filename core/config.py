@@ -93,7 +93,12 @@ NUM_CTX = _read("NEURAXAI_NUM_CTX", 4096, lambda value: _positive(int(value)))
 # Tokens of the window kept free for the model's reply.
 REPLY_TOKENS = _read("NEURAXAI_REPLY_TOKENS", 1024, lambda value: _positive(int(value)))
 # Estimated-token budget for the system message, history and latest message.
-CONTEXT_TOKENS = NUM_CTX - REPLY_TOKENS if NUM_CTX > REPLY_TOKENS else NUM_CTX // 2
+def context_budget(num_ctx):
+    """Estimated-token budget for a context window, keeping REPLY_TOKENS free."""
+    return num_ctx - REPLY_TOKENS if num_ctx > REPLY_TOKENS else num_ctx // 2
+
+
+CONTEXT_TOKENS = context_budget(NUM_CTX)
 # Old name, kept so existing callers keep working: the budget is now in
 # estimated tokens (see core/tokens.py), not characters.
 CONTEXT_CHARS = CONTEXT_TOKENS

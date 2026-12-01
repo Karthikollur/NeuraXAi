@@ -2,10 +2,12 @@
 
 from core import config
 
-# Unknown installed models remain usable with the safe default options below.
+# Unknown installed models remain usable with the default options below.
+# Temperature comes from NEURAXAI_TEMPERATURE for every model; add a
+# "temperature" entry here only to override it for one model on purpose.
 _CONFIGURED = {
-    "phi3:mini": {"purpose": "general", "context_tokens": 4096, "temperature": 0.7},
-    "qwen3.5:4b": {"purpose": "general", "context_tokens": 8192, "temperature": 0.7},
+    "phi3:mini": {"purpose": "general", "context_tokens": 4096},
+    "qwen3.5:4b": {"purpose": "general", "context_tokens": 8192},
 }
 
 

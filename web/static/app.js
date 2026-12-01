@@ -238,7 +238,8 @@ searchInput.addEventListener("input", () => {
 async function initializeModels() {
   try {
     const { models } = await requestJSON("/models");
-    const remembered = localStorage.getItem(modelKey);
+    let remembered = null;
+    try { remembered = localStorage.getItem(modelKey); } catch {}
     modelSelect.replaceChildren();
     models.forEach((model) => {
       const option = document.createElement("option");
@@ -253,7 +254,9 @@ async function initializeModels() {
     modelSelect.disabled = true;
   }
 }
-modelSelect.addEventListener("change", () => localStorage.setItem(modelKey, modelSelect.value));
+modelSelect.addEventListener("change", () => {
+  try { localStorage.setItem(modelKey, modelSelect.value); } catch {}
+});
 
 /* ---------- Detect manual scroll ---------- */
 chatBox.addEventListener("scroll", () => {
@@ -424,7 +427,8 @@ async function sendMessage() {
       body: JSON.stringify({
         message: msg,
         memory: memoryToggle.checked,
-        ...(modelSelect.value ? { model: modelSelect.value } : {}),
+        // Until the model list loads (or if it can't), let the server use its default model.
+        ...(!modelSelect.disabled && modelSelect.value ? { model: modelSelect.value } : {}),
         // Before sessions load, let the server use its default chat.
         ...(activeSessionId === null ? {} : { session_id: activeSessionId })
       }),
@@ -549,7 +553,6 @@ clearMemoryButton.addEventListener("click", async () => {
   }
   await refreshMemoryPanel();
   await initializeSessions();
-initializeModels();
 });
 
 
@@ -610,6 +613,7 @@ clearMemoryButton.before(importMemoryButton);
 setButtonState("send");
 newChatButton.addEventListener("click", () => createNewSession());
 initializeSessions();
+initializeModels();
 
 sendBtn.addEventListener("click", () => {
   if (isGenerating) {
