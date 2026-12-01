@@ -136,5 +136,27 @@ class TestDatabase(unittest.TestCase):
         self.assertEqual(self.backup.read_bytes(), FIXTURE.read_bytes())
 
 
+    def test_missing_pending_backup_is_cleared_without_repeated_retries(self):
+        shutil.copyfile(FIXTURE, self.legacy)
+        with mock.patch.object(db.os, "replace", side_effect=OSError("file is locked")):
+            with self.assertLogs("core.db", level="WARNING"):
+                memory.get_history()
+
+        self.legacy.unlink()
+        with self.assertLogs("core.db", level="WARNING") as logs:
+            memory.get_history()
+        self.assertIn("missing before backup", logs.output[0])
+
+        with closing(sqlite3.connect(memory.db_path())) as conn:
+            row = conn.execute(
+                "SELECT value FROM metadata WHERE key = ?", (db._BACKUP_PENDING_KEY,)
+            ).fetchone()
+        self.assertIsNone(row)
+
+        with mock.patch.object(db.os, "replace") as rename:
+            memory.get_history()
+        rename.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
