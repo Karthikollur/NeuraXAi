@@ -112,13 +112,13 @@ class TestConfigConsumers(unittest.TestCase):
         ):
             post.return_value.status_code = 200
             post.return_value.iter_lines.return_value = [b'{"response":"hello"}']
-            self.assertEqual(list(llm.ask_llm_stream("test prompt")), ["hello"])
+            self.assertEqual(list(llm.ask_llm_stream([{"role": "user", "content": "test prompt"}])), ["hello"])
 
         post.assert_called_once_with(
-            "http://localhost:8443/api/generate",
+            "http://localhost:8443/api/chat",
             json={
                 "model": "test-model",
-                "prompt": "test prompt",
+                "messages": [{"role": "user", "content": "test prompt"}],
                 "stream": True,
                 "think": False,
                 "options": {"temperature": 1.25},
