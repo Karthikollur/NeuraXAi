@@ -82,6 +82,8 @@ def _data_dir(value):
 
 
 MODEL = _read("NEURAXAI_MODEL", "phi3:mini", _model)
+# Use this installed model once when the primary fails before its first token.
+FALLBACK_MODEL = _read("NEURAXAI_FALLBACK_MODEL", "phi3:mini", _model)
 OLLAMA_URL = _read("NEURAXAI_OLLAMA_URL", "http://localhost:11434", _base_url)
 CONNECT_TIMEOUT = _read("NEURAXAI_CONNECT_TIMEOUT", 3.0, _timeout)
 READ_TIMEOUT = _read("NEURAXAI_READ_TIMEOUT", 120.0, _timeout)
