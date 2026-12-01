@@ -508,12 +508,15 @@ function importMemory() {
         body: JSON.stringify({ backup, mode: "preview" })
       });
       const summary = `Backup contains ${preview.facts} facts, ${preview.sessions} chats, and ${preview.messages} messages.`;
-      const replace = window.confirm(`${summary}\n\nPress OK to replace all current memory, or Cancel to merge it.`);
-      if (replace && !window.confirm("Replace will delete current memory first. Continue?")) return;
+      if (!window.confirm(`${summary}\n\nImport this backup?`)) return;
+      const merge = window.confirm(
+        "Press OK to merge it into your current memory.\nPress Cancel to replace all current memory instead."
+      );
+      if (!merge && !window.confirm("Replace will delete all current memory first. Continue?")) return;
       await requestJSON("/memory/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ backup, mode: replace ? "replace" : "merge" })
+        body: JSON.stringify({ backup, mode: merge ? "merge" : "replace" })
       });
       await refreshMemoryPanel();
       await initializeSessions();
