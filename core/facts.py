@@ -56,3 +56,35 @@ def reply(command, memory) -> str:
     return "\n".join(
         f"{key}: {', '.join(values)}" for key, values in facts.items() if values
     ) or "No saved memories."
+
+
+def suggested_facts(raw, existing):
+    """Validate model JSON and discard duplicates before anything reaches storage."""
+    try:
+        import json
+        candidates = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return []
+    if not isinstance(candidates, list):
+        return []
+
+    suggestions = []
+    for item in candidates:
+        if not isinstance(item, dict):
+            continue
+        category, value = item.get("category"), item.get("value")
+        if category not in _CATEGORIES.split("|") or not isinstance(value, str):
+            continue
+        value = " ".join(value.split())
+        if not value or len(value) > 120:
+            continue
+        values = existing.get(category, [])
+        if any(value.casefold() == known.casefold() for known in values):
+            continue
+        if not any(
+            value.casefold() == proposed["value"].casefold()
+            and category == proposed["category"]
+            for proposed in suggestions
+        ):
+            suggestions.append({"category": category, "value": value})
+    return suggestions
