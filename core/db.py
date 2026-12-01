@@ -103,50 +103,82 @@ def _create_schema(conn):
         )
     """)
     conn.execute("INSERT INTO sessions (id, title) VALUES (?, 'Default')", (DEFAULT_SESSION,))
-    conn.execute("PRAGMA user_version = 1")
+    conn.execute("CREATE VIRTUAL TABLE message_search USING fts5(content, session_id UNINDEXED)")
+    conn.execute("""
+        CREATE TRIGGER messages_search_insert AFTER INSERT ON messages BEGIN
+            INSERT INTO message_search(rowid, content, session_id)
+            VALUES (new.id, new.content, new.session_id);
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER messages_search_update AFTER UPDATE OF content, session_id ON messages BEGIN
+            DELETE FROM message_search WHERE rowid = old.id;
+            INSERT INTO message_search(rowid, content, session_id)
+            VALUES (new.id, new.content, new.session_id);
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER messages_search_delete AFTER DELETE ON messages BEGIN
+            DELETE FROM message_search WHERE rowid = old.id;
+        END
+    """)
+    conn.execute("""
+        CREATE TABLE session_summaries (
+            session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+            content TEXT NOT NULL,
+            through_message_id INTEGER NOT NULL
+        )
+    """)
+    conn.execute("PRAGMA user_version = 3")
 
 
 
 def _migrate(conn):
     """Apply forward-only schema upgrades after the initial database setup."""
-    if _user_version(conn) >= 2:
-        return
+    version = _user_version(conn)
+    if version < 2:
+        _migrate_fts(conn)
+        version = 2
+    if version < 3:
+        conn.execute("""
+            CREATE TABLE session_summaries (
+                session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                through_message_id INTEGER NOT NULL
+            )
+        """)
+        conn.execute("PRAGMA user_version = 3")
+
+
+def _migrate_fts(conn):
     conn.execute("BEGIN IMMEDIATE")
     try:
         conn.execute(
             "CREATE VIRTUAL TABLE message_search USING fts5(content, session_id UNINDEXED)"
         )
-        conn.execute(
-            """
+        conn.execute("""
             INSERT INTO message_search(rowid, content, session_id)
             SELECT id, content, session_id FROM messages
-            """
-        )
-        conn.execute(
-            """
+        """)
+        conn.execute("""
             CREATE TRIGGER messages_search_insert AFTER INSERT ON messages BEGIN
                 INSERT INTO message_search(rowid, content, session_id)
                 VALUES (new.id, new.content, new.session_id);
             END
-            """
-        )
-        conn.execute(
-            """
+        """)
+        conn.execute("""
             CREATE TRIGGER messages_search_update
             AFTER UPDATE OF content, session_id ON messages BEGIN
                 DELETE FROM message_search WHERE rowid = old.id;
                 INSERT INTO message_search(rowid, content, session_id)
                 VALUES (new.id, new.content, new.session_id);
             END
-            """
-        )
-        conn.execute(
-            """
+        """)
+        conn.execute("""
             CREATE TRIGGER messages_search_delete AFTER DELETE ON messages BEGIN
                 DELETE FROM message_search WHERE rowid = old.id;
             END
-            """
-        )
+        """)
         conn.execute("PRAGMA user_version = 2")
         conn.execute("COMMIT")
     except BaseException:

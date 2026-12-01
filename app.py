@@ -20,6 +20,7 @@ from core.memory import (
     get_history,
     get_facts,
     get_session_messages,
+    get_session_summary,
     get_user_name,
     list_sessions,
     list_memory_facts,
@@ -32,6 +33,7 @@ from core.memory import (
     search_messages,
 )
 from core.prompt import build_messages
+from core.summary import maybe_summarize
 
 
 app = Flask(
@@ -144,6 +146,16 @@ def remove_memory():
     return "", 204
 
 
+def _save_and_summarize(role, content, session_id):
+    save_message(role, content, session_id)
+    if role == "assistant":
+        try:
+            maybe_summarize(session_id, config.CONTEXT_CHARS)
+        except OllamaError:
+            # Summary creation is optional; normal context trimming still works.
+            pass
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json(silent=True)
@@ -223,6 +235,7 @@ def chat():
         user_name=get_user_name() if memory_on else None,
         history=get_session_messages(session_id) if memory_on else None,
         facts=get_facts() if memory_on else None,
+        summary=(get_session_summary(session_id) or {}).get("content") if memory_on else None,
         budget=config.CONTEXT_CHARS,
     )
 
@@ -239,7 +252,7 @@ def chat():
             first,
             user_msg,
             memory_on,
-            lambda role, content: save_message(role, content, session_id),
+            lambda role, content: _save_and_summarize(role, content, session_id),
         ),
         mimetype="text/plain",
     )

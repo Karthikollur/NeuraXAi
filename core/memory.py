@@ -109,6 +109,39 @@ def get_session_messages(session_id: int):
     return [{"role": role, "content": content} for role, content in rows]
 
 
+def get_session_message_records(session_id: int):
+    """Return ordered messages with stable IDs for summary checkpoints."""
+    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        rows = conn.execute(
+            "SELECT id, role, content FROM messages WHERE session_id = ? ORDER BY id",
+            (session_id,),
+        ).fetchall()
+    return [{"id": message_id, "role": role, "content": content} for message_id, role, content in rows]
+
+
+def get_session_summary(session_id: int):
+    with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        row = conn.execute(
+            "SELECT content, through_message_id FROM session_summaries WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+    return None if row is None else {"content": row[0], "through_message_id": row[1]}
+
+
+def save_session_summary(session_id: int, content: str, through_message_id: int):
+    with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+        conn.execute(
+            """
+            INSERT INTO session_summaries (session_id, content, through_message_id)
+            VALUES (?, ?, ?)
+            ON CONFLICT(session_id) DO UPDATE SET
+                content = excluded.content,
+                through_message_id = excluded.through_message_id
+            """,
+            (session_id, content, through_message_id),
+        )
+
+
 def delete_session(session_id: int) -> bool:
     with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         cursor = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))

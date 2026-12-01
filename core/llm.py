@@ -71,3 +71,38 @@ def ask_llm_stream(messages):
             raise OllamaError(unreachable) from err
     finally:
         response.close()
+
+
+def ask_llm(messages):
+    """Request one non-streaming Ollama reply for internal work such as summaries."""
+    model = config.MODEL
+    base_url = config.OLLAMA_URL
+    unreachable = f"Ollama is not reachable at {base_url}. Start Ollama and try again."
+    try:
+        response = requests.post(
+            f"{base_url.rstrip('/')}/api/chat",
+            json={
+                "model": model,
+                "messages": messages,
+                "stream": False,
+                "think": False,
+                "options": {"temperature": config.TEMPERATURE},
+            },
+            timeout=(config.CONNECT_TIMEOUT, config.READ_TIMEOUT),
+        )
+    except (requests.ConnectionError, requests.Timeout) as err:
+        raise OllamaError(unreachable) from err
+
+    try:
+        if not 200 <= response.status_code < 300:
+            raise OllamaError(f"Ollama returned HTTP {response.status_code}.")
+        data = response.json()
+        message = data.get("message") if isinstance(data, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str):
+            raise OllamaError("Ollama sent an invalid summary response.")
+        return content
+    except (ValueError, requests.RequestException) as err:
+        raise OllamaError("Ollama sent an invalid summary response.") from err
+    finally:
+        response.close()
