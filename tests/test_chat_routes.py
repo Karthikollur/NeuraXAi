@@ -55,6 +55,21 @@ class TestChatShortcuts(unittest.TestCase):
         self.assertEqual(self.chat("thanks"), "You're welcome!")
         self.assertEqual(memory.get_history(), "User: thanks\nAssistant: You're welcome!")
 
+    def test_memory_on_saves_name_capture_turn(self):
+        self.assertEqual(self.chat("My name is Alex"), "Got it. Your name is Alex.")
+        self.assertEqual(
+            memory.get_history(),
+            "User: My name is Alex\nAssistant: Got it. Your name is Alex.",
+        )
+        self.llm.assert_not_called()
+
+    def test_memory_off_name_capture_does_not_create_memory_file(self):
+        self.assertEqual(
+            self.chat("My name is Alex", memory_on=False),
+            "Nice to meet you, Alex. Memory is off, so I won't remember your name.",
+        )
+        self.assertFalse(Path(memory.db_path()).exists())
+
     def test_memory_off_does_not_create_memory_file(self):
         self.assertEqual(self.chat("thanks", memory_on=False), "You're welcome!")
         self.assertFalse(Path(memory.db_path()).exists())

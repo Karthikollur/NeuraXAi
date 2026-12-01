@@ -51,7 +51,17 @@ class TestOllamaClient(unittest.TestCase):
         self.assertEqual(response.close_calls, 1)
 
     def test_invalid_chunks_report_protocol_error_and_close(self):
-        invalid = (b"not json", b"\\xff", b"5", b'{"message":{"content":3}}', b'{"message":"text"}')
+        invalid = (
+            b"not json",
+            b"\xff",  # the byte 0xFF: invalid UTF-8
+            b"5",
+            b"null",
+            b'"text"',
+            b"[]",
+            b'{"message":{"content":3}}',
+            b'{"message":{"content":null}}',
+            b'{"message":"text"}',
+        )
         for line in invalid:
             with self.subTest(line=line):
                 response = FakeResponse(lines=[line])
