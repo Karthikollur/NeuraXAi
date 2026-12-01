@@ -28,28 +28,46 @@ SUGGESTION_FORMAT = {
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*(.*?)\s*```$", re.DOTALL)
 
 
+# Sentence punctuation that may trail a command or a value. Inner punctuation
+# ("Node.js", "C++", "C#") is part of the value and is kept.
+_TRAILING = ".,;:!? "
+
+
+def _clean(value: str) -> str:
+    """Collapse spaces and drop trailing sentence punctuation from a value."""
+    return " ".join(value.split()).rstrip(_TRAILING)
+
+
 def _values(raw: str) -> list[str]:
     """Split the documented multi-value syntax without guessing natural language."""
-    return [value.strip() for value in re.split(r"\s+(?:and)\s+|\s*,\s*", raw) if value.strip()]
+    parts = re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", raw)
+    return [value for value in (_clean(part) for part in parts) if value]
 
 
 def parse(text: str):
-    text = text.strip()
+    # Commands match regardless of extra spaces or trailing punctuation, so
+    # "Remove flask from my skills." is a command rather than a chat message
+    # the model might answer with a removal that never happened.
+    text = " ".join(text.split()).rstrip(_TRAILING)
     match = re.fullmatch(r"Remember that I know (.+)", text, re.IGNORECASE)
     if match:
-        return ("add", "skills", _values(match.group(1)))
+        values = _values(match.group(1))
+        return ("add", "skills", values) if values else None
 
     match = re.fullmatch(r"My goal is (.+)", text, re.IGNORECASE)
     if match:
-        return ("add", "goals", _values(match.group(1)))
+        # A goal is a sentence ("to build and ship an app"), not a list.
+        goal = _clean(match.group(1))
+        return ("add", "goals", [goal]) if goal else None
 
-    match = re.fullmatch(r"What (preferences|skills|hobbies|goals|projects) do I have\?", text, re.IGNORECASE)
+    match = re.fullmatch(r"What (preferences|skills|hobbies|goals|projects) do I have", text, re.IGNORECASE)
     if match:
         return ("list", match.group(1).casefold(), None)
 
     match = re.fullmatch(r"Remove (.+) from my (preferences|skills|hobbies|goals|projects)", text, re.IGNORECASE)
     if match:
-        return ("remove", match.group(2).casefold(), match.group(1).strip())
+        value = _clean(match.group(1))
+        return ("remove", match.group(2).casefold(), value) if value else None
 
     if text.casefold() == "show all my saved memories":
         return ("all", None, None)
@@ -122,7 +140,7 @@ def suggested_facts(raw, existing):
         if not value or len(value) > 120:
             continue
         values = existing.get(category, [])
-        if any(value.casefold() == known.casefold() for known in values):
+        if any(value.casefold() == known.rstrip(_TRAILING).casefold() for known in values):
             continue
         if not any(
             value.casefold() == proposed["value"].casefold()
