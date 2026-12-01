@@ -1,5 +1,6 @@
 
 import json
+import time
 
 from flask import Flask, Request, Response, jsonify, render_template, request
 
@@ -36,6 +37,7 @@ from core.prompt import build_messages
 from core.summary import maybe_summarize
 from engines.model_router import first_token_with_fallback
 from engines.hardware import recommend_models, system_info
+from engines.metrics import model_stats, record_request
 
 
 class _Request(Request):
@@ -100,6 +102,12 @@ def health():
     is_installed = model in installed
     payload = {"reachable": True, "model": model, "installed": is_installed}
     return jsonify(payload), 200 if is_installed else 503
+
+
+@app.route("/stats")
+def stats():
+    """Return privacy-safe per-model request latency medians."""
+    return jsonify(models=model_stats())
 
 
 @app.route("/sessions", methods=["GET", "POST"])
@@ -367,9 +375,9 @@ def chat():
 
     primary_model = selected_model["name"] if selected_model else config.MODEL
 
+    request_started = time.perf_counter()
     def stream_for(model, selection=None):
         if selection is None and model == config.MODEL:
-            # Preserve the default call shape for integrations such as eval runs.
             return ask_llm_stream(messages)
         if selection is None:
             selection = resolve_model(model)
@@ -388,16 +396,35 @@ def chat():
             config.FALLBACK_MODEL,
         )
     except OllamaError as err:
+        record_request(primary_model, None, (time.perf_counter() - request_started) * 1000, None, False)
         return jsonify(error=str(err)), 503
 
+    first_token_ms = (time.perf_counter() - request_started) * 1000
+    used_model = fallback_used or primary_model
+    stream_metrics = getattr(chunks, "metrics", {})
+    outcome = {"success": False}
+
+    def measured_reply():
+        try:
+            yield from stream_reply(
+                chunks,
+                first,
+                user_msg,
+                memory_on,
+                lambda role, content: save_message(role, content, session_id),
+                outcome,
+            )
+        finally:
+            record_request(
+                used_model,
+                first_token_ms,
+                (time.perf_counter() - request_started) * 1000,
+                stream_metrics.get("tokens_per_second"),
+                outcome["success"],
+            )
+
     response = Response(
-        stream_reply(
-            chunks,
-            first,
-            user_msg,
-            memory_on,
-            lambda role, content: save_message(role, content, session_id),
-        ),
+        measured_reply(),
         mimetype="text/plain",
     )
     if fallback_used:

@@ -10,10 +10,30 @@ requests = ollama_engine.requests
 _ENGINE = OllamaEngine()
 
 
+class StreamWithMetrics:
+    """Iterator wrapper that exposes aggregate final-stream statistics."""
+
+    def __init__(self, stream, metrics):
+        self._stream = iter(stream)
+        self.metrics = metrics
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._stream)
+
+    def close(self):
+        close = getattr(self._stream, "close", None)
+        if close is not None:
+            close()
+
+
 def ask_llm_stream(messages, *, model=None, options=None):
     """Yield a streamed reply, optionally using one installed model and its options."""
     engine = _ENGINE if model is None else OllamaEngine(model=model)
-    yield from engine.chat_stream(messages, options=options)
+    metrics = {}
+    return StreamWithMetrics(engine.chat_stream(messages, options=options, metrics=metrics), metrics)
 
 
 def ask_llm(messages, response_format=None):
