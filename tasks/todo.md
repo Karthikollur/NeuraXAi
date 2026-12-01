@@ -115,15 +115,16 @@ Completion condition (team roadmap): existing features work, memory-OFF tests pa
 ### [ ] Task 7: Request validation and server hardening (D7, D8)
 **Description:** `/chat` rejects bad input with 4xx instead of 500, request size is capped, debug mode is opt-in, and the server binds explicitly to localhost.
 **Acceptance criteria:**
-- [ ] Non-JSON body → 400/415 JSON error; JSON that isn't an object → 400; non-string `message` → 400; empty/whitespace message → 400.
-- [ ] `message` over the configured limit → 413 or 400; `MAX_CONTENT_LENGTH` set.
-- [ ] `app.run(host="127.0.0.1", debug=<config>)`, debug off by default.
+- [x] Non-JSON body → 400/415 JSON error; JSON that isn't an object → 400; non-string `message` → 400; empty/whitespace message → 400.
+- [x] `message` over the configured limit → 413 or 400; `MAX_CONTENT_LENGTH` set.
+- [x] `app.run(host="127.0.0.1", debug=<config>)`, debug off by default.
 **Verification:**
 - [ ] Tests pass: `python -m unittest tests.test_validation -v`
 - [ ] Manual: `Invoke-RestMethod -Uri http://127.0.0.1:5000/chat -Method Post -ContentType 'application/json' -Body '{"message":123}'` → 400.
 **Dependencies:** Task 6 (shared error shape)
 **Files likely touched:** `app.py`, `tests/test_validation.py`
 **Estimated scope:** Small (2 files)
+**Status:** Reviewed. All three criteria are covered by `TestChatInputValidation` in `tests/test_chat_routes.py` (#12, plus #15 for empty messages and `MAX_CONTENT_LENGTH`); `app.run(host="127.0.0.1", debug=config.DEBUG)` with `NEURAXAI_DEBUG` off by default. The verification command names `tests.test_validation`, which doesn't exist (the tests live in `tests.test_chat_routes`), so that box stays open with the manual `{"message":123}` check.
 
 ### [x] Task 8: Language detection (English, Telugu, Roman Telugu)
 **Description:** Move detection into `core/language.py`. Keep the Telugu Unicode check; add keyword/pattern heuristics for Roman Telugu ("naa peru enti", "ante enti", …). Be conservative: unknown or short text → English.
@@ -214,109 +215,117 @@ Expected result (team roadmap): personal information persists across restarts, a
 ### [ ] Task 13: Chat sessions
 **Description:** Separate conversations. Endpoints `GET/POST /sessions`, `DELETE /sessions/<id>`, `GET /sessions/<id>/messages`; `/chat` takes `session_id`; history is scoped per session; the page gets a sidebar with "New chat" and the session list.
 **Acceptance criteria:**
-- [ ] A new chat starts with empty context; switching sessions loads that session's messages and only its history goes into the prompt.
-- [ ] Session title defaults to the first user message (truncated).
-- [ ] Deleting a session removes its messages; facts remain. Unknown `session_id` → 404 JSON.
+- [x] A new chat starts with empty context; switching sessions loads that session's messages and only its history goes into the prompt.
+- [x] Session title defaults to the first user message (truncated).
+- [x] Deleting a session removes its messages; facts remain. Unknown `session_id` → 404 JSON.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_sessions -v`
+- [x] Tests pass: `python -m unittest tests.test_sessions -v`
 - [ ] Manual: two sessions with different topics don't leak context; reload restores the last session.
 **Dependencies:** Task 12
 **Files likely touched:** `app.py`, `core/memory.py`, `web/templates/index.html`, `web/static/app.js`, `web/static/style.css`
 **Estimated scope:** Medium (5 files)
+**Status:** Reviewed after merge (#26). Follow-up #41: the default chat can't be deleted (it backs `/chat` without a `session_id`), the page no longer sends `session_id: null` before sessions load, and the delete test checks the rows are gone. Manual two-session check still open (needs Ollama).
 
 ### [ ] Task 14: Structured facts and memory commands
 **Description:** Facts get categories (name, preference, skill, hobby, goal, project) and support multiple values. Deterministic commands handle them without guessing: "Remember that I know Python and Flask", "My goal is to become an AI Engineer", "What skills do I have?", "Remove cricket from my hobbies", "Show all my saved memories".
 **Acceptance criteria:**
-- [ ] Each example command above produces the right add/list/remove operation (table-driven parser tests).
-- [ ] Adding a duplicate value doesn't create a second row; removing a value that doesn't exist says so.
-- [ ] Facts are injected into the prompt by category only when memory is ON.
-- [ ] Commands are refused with a clear message when memory is OFF.
+- [x] Each example command above produces the right add/list/remove operation (table-driven parser tests).
+- [x] Adding a duplicate value doesn't create a second row; removing a value that doesn't exist says so.
+- [x] Facts are injected into the prompt by category only when memory is ON.
+- [x] Commands are refused with a clear message when memory is OFF.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_fact_commands -v`
+- [x] Tests pass: `python -m unittest tests.test_fact_commands -v`
 - [ ] Manual: run the five example commands in order; restart; "Show all my saved memories" lists the right facts.
 **Dependencies:** Task 12
 **Files likely touched:** `core/facts.py`, `core/intent.py`, `core/db.py`, `app.py`, `tests/test_fact_commands.py`
 **Estimated scope:** Medium (5 files)
+**Status:** Reviewed after merge (committed directly). Follow-up #46: commands tolerate trailing punctuation and extra spaces (a punctuated "Remove … from my skills." no longer falls through to the model), goals are kept whole, and ", and" separates list items. Facts reach the prompt only with memory ON (checked through `/chat`). Manual restart check still open.
 
 ### [ ] Task 15: Memory dashboard
 **Description:** A "Memory" panel in the page: list facts by category, edit, delete one, and "Delete all memory" with a confirm step. Backend `GET/PUT/DELETE /facts` and `DELETE /memory`.
 **Acceptance criteria:**
-- [ ] Editing the name in the panel changes what "what is my name" returns.
-- [ ] "Delete all memory" removes facts, messages and sessions after a confirmation, and leaves the app in a clean state.
-- [ ] Memory switch semantics unchanged (OFF doesn't read or write).
+- [x] Editing the name in the panel changes what "what is my name" returns.
+- [x] "Delete all memory" removes facts, messages and sessions after a confirmation, and leaves the app in a clean state.
+- [x] Memory switch semantics unchanged (OFF doesn't read or write).
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_facts_api -v`
+- [x] Tests pass: `python -m unittest tests.test_facts_api -v`
 - [ ] Manual: edit, delete, wipe all; confirm the DB rows are gone.
 **Dependencies:** Task 13 (UI shell), Task 14
 **Files likely touched:** `app.py`, `web/templates/index.html`, `web/static/app.js`, `web/static/style.css`, `tests/test_facts_api.py`
 **Estimated scope:** Medium (5 files)
+**Status:** Reviewed after merge (committed directly). Follow-up #47: "Delete all memory" left the data readable on disk (`memory.json.bak` from the upgrade, freed database pages, search index); it now removes the legacy files, merges the index and runs `VACUUM`, with `secure_delete` on for single deletes, and tests scan the files for deleted text. Edit/delete errors are shown. Manual check on the laptop still open.
 
 ### [ ] Task 16: Conversation search (FTS5)
 **Description:** Full-text search over past messages using an SQLite FTS5 table kept in sync with `messages`. `GET /search?q=` returns matches with session title, snippet and date; the sidebar gets a search box that opens the matching session.
 **Acceptance criteria:**
-- [ ] Searching a word from an old session returns that session with a highlighted snippet.
-- [ ] Deleted sessions/messages don't appear in results.
-- [ ] Search input is passed as a bound parameter; FTS syntax errors return an empty result, not a 500.
+- [x] Searching a word from an old session returns that session with a highlighted snippet.
+- [x] Deleted sessions/messages don't appear in results.
+- [x] Search input is passed as a bound parameter; FTS syntax errors return an empty result, not a 500.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_search -v`
+- [x] Tests pass: `python -m unittest tests.test_search -v`
 - [ ] Manual: search for a topic from yesterday's chat and jump to it.
 **Dependencies:** Task 13
 **Files likely touched:** `core/db.py`, `app.py`, `web/static/app.js`, `tests/test_search.py`
 **Estimated scope:** Medium (4 files)
+**Status:** Reviewed after merge (committed directly). Follow-up #45: the search box is treated as plain words (`node.js`, `C++`, `What's` used to find nothing), partial words match while typing, and stale results no longer mix in. Telugu highlights still cut some vowel signs (needs a tokenizer change and index rebuild). Manual check still open.
 
 ### [ ] Task 17: Memory export and import
 **Description:** Back up and restore all memory as one JSON file: `GET /memory/export` downloads it; `POST /memory/import` restores it, with a preview of counts and a choice of merge or replace.
 **Acceptance criteria:**
-- [ ] Export → wipe → import restores identical facts, sessions and messages (round-trip test).
-- [ ] Malformed or wrong-version files are rejected with a clear error and change nothing.
-- [ ] Replace requires confirmation in the UI.
+- [x] Export → wipe → import restores identical facts, sessions and messages (round-trip test).
+- [x] Malformed or wrong-version files are rejected with a clear error and change nothing.
+- [x] Replace requires confirmation in the UI.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_export_import -v`
+- [x] Tests pass: `python -m unittest tests.test_export_import -v`
 - [ ] Manual: export, delete all memory, import, confirm everything is back.
 **Dependencies:** Task 12 (Task 15 for the UI buttons)
 **Files likely touched:** `core/backup.py`, `app.py`, `web/static/app.js`, `tests/test_export_import.py`
 **Estimated scope:** Medium (4 files)
+**Status:** Reviewed after merge (#30). Follow-up #42: backups over ~48 KB couldn't be imported (the Task 7 body cap applied), Cancel in the import dialog merged instead of aborting, and a replace could drop the default chat; the round-trip test now uses a ~250 KB backup. Manual export/wipe/import check with real history still open.
 
 ### [ ] Task 18: `/api/chat` messages and context budget
 **Description:** Call Ollama `/api/chat` with a `system` message and role-tagged history instead of one concatenated prompt. Add a context budget that trims the oldest turns first, always keeping the system message, facts and the latest user turn.
 **Acceptance criteria:**
-- [ ] Payload is `messages=[system, …history…, user]`; `build_prompt` becomes `build_messages` with its tests updated.
-- [ ] A 200-message session never exceeds the configured budget; the newest turns survive.
+- [x] Payload is `messages=[system, …history…, user]`; `build_prompt` becomes `build_messages` with its tests updated.
+- [x] A 200-message session never exceeds the configured budget; the newest turns survive.
 - [ ] README example prompts follow format and language rules at least as well as before (before/after notes for Checkpoint B).
-- [ ] Task 6 error handling and abort-closing still work.
+- [x] Task 6 error handling and abort-closing still work.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_prompt tests.test_llm -v`
+- [x] Tests pass: `python -m unittest tests.test_prompt tests.test_llm -v`
 - [ ] Manual: 30-turn conversation without Ollama context errors.
 **Dependencies:** Task 13, Task 10
 **Files likely touched:** `core/llm.py`, `core/prompt.py`, `app.py`, `tests/test_prompt.py`, `tests/test_llm.py`
 **Estimated scope:** Medium (5 files)
+**Status:** Reviewed after merge (#31). Follow-up #48: `num_ctx` is sent (default 4096) and the budget is in estimated tokens that never undercount, so Telugu chats no longer overflow the model's window silently; a server-log warning flags prompts larger than the budget. Still open: the before/after notes (run `python -m eval.run --model <tag> --baseline`) and the 30-turn manual check (try Telugu and watch the log).
 
 ### [ ] Task 19: Rolling summary of old turns
 **Description:** Short-term memory for long chats. When a session exceeds the budget, summarize the oldest turns with the local model (non-streaming call), store the summary on the session, and include it as a "Conversation so far" block.
 **Acceptance criteria:**
-- [ ] A summary is generated only when the threshold is crossed, stored, and reused rather than regenerated every turn.
-- [ ] If summarization fails, chat still works using plain trimming.
-- [ ] The summary is deleted with its session; memory OFF never reads or writes it.
+- [x] A summary is generated only when the threshold is crossed, stored, and reused rather than regenerated every turn.
+- [x] If summarization fails, chat still works using plain trimming.
+- [x] The summary is deleted with its session; memory OFF never reads or writes it.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_summary -v` (mock the summarizer).
+- [x] Tests pass: `python -m unittest tests.test_summary -v` (mock the summarizer).
 - [ ] Manual: long conversation; ask about something from the start; check the stored summary.
 **Dependencies:** Task 18
 **Files likely touched:** `core/summary.py`, `core/memory.py`, `app.py`, `tests/test_summary.py`
 **Estimated scope:** Small–Medium (4 files)
+**Status:** Reviewed after merge (#32). Follow-up #44: the summary was generated inside the reply stream (the user waited for it) and re-generated every turn once over budget; it now runs after the response closes, every few turns, one at a time per chat. Memory OFF never touching the summary is now tested. Manual long-chat check still open.
 
 ### [ ] Task 20: Suggested memories with user approval
 **Description:** Memory extraction from natural language. After a turn, the model may propose facts as JSON ("skill: Python"); the UI shows them as a "Save to memory?" chip, and nothing is stored until the user approves.
 **Acceptance criteria:**
-- [ ] No fact is written without an explicit approve action (test).
-- [ ] Malformed model output is ignored silently (no error shown, nothing saved).
-- [ ] Proposals that duplicate existing facts aren't shown.
-- [ ] Off when memory is OFF; can be disabled separately in settings.
+- [x] No fact is written without an explicit approve action (test).
+- [x] Malformed model output is ignored silently (no error shown, nothing saved).
+- [x] Proposals that duplicate existing facts aren't shown.
+- [x] Off when memory is OFF; can be disabled separately in settings.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_suggested_memories -v` (mock the model).
+- [x] Tests pass: `python -m unittest tests.test_suggested_memories -v` (mock the model).
 - [ ] Manual: say "I've been learning Docker" → chip appears → approve → fact listed in dashboard.
 **Dependencies:** Task 14, Task 15, Task 18
 **Files likely touched:** `core/facts.py`, `app.py`, `web/static/app.js`, `tests/test_suggested_memories.py`
 **Estimated scope:** Medium (4 files)
+**Status:** Reviewed after merge (#33). Follow-up #43: suggestions only worked with a bare JSON array; Ollama is now asked for structured output and fenced or wrapped JSON is accepted. Short/shortcut turns skip the extra model call, and approving needs memory ON. Manual "I've been learning Docker" check still open (confirms phi3 follows the format).
 
 ### ◆ Checkpoint B: v0.5.0
 - [ ] Upgrade from a real v0.4.0 `memory.json` verified on the laptop; `.bak` exists.
@@ -333,15 +342,16 @@ Expected result (team roadmap): changing the model requires no changes in the re
 ### [ ] Task 21: Evaluation prompt set and runner
 **Description:** A fixed set of ~30 prompts in `eval/prompts.jsonl` (English, Telugu, Roman Telugu, format requests, identity, code, "I don't know" cases) with simple automatic checks per prompt (language script, bullet count, line count, banned phrases, identity). `python -m eval.run --model <tag>` writes a results file with pass rate and latency. Runs against live Ollama; not part of CI.
 **Acceptance criteria:**
-- [ ] Each prompt has at least one automatic check; the runner prints pass rate per category and median latency.
-- [ ] Results are saved as `eval/results/<model>-<date>.json` (gitignored except a committed baseline).
+- [x] Each prompt has at least one automatic check; the runner prints pass rate per category and median latency.
+- [x] Results are saved as `eval/results/<model>-<date>.json` (gitignored except a committed baseline).
 - [ ] A baseline result exists for at least two installed models.
 **Verification:**
-- [ ] Tests pass: `python -m unittest tests.test_eval_checks -v` (checks themselves are unit-tested).
+- [x] Tests pass: `python -m unittest tests.test_eval_checks -v` (checks themselves are unit-tested).
 - [ ] Manual: run against two models and compare.
 **Dependencies:** Checkpoint A
 **Files likely touched:** `eval/prompts.jsonl`, `eval/checks.py`, `eval/run.py`, `tests/test_eval_checks.py`
 **Estimated scope:** Medium (4 files)
+**Status:** Reviewed after merge (committed directly). Follow-up #49: the runner sent prompts straight to Ollama (no system prompt or app pipeline) and the Telugu check matched any digit or capital letter; prompts now go through the app's `/chat` with memory off, checks are fixed, runs use temperature 0, and `--baseline` writes a committable `eval/results/baseline-<model>.json`. Still open: baselines for two models and the manual comparison (needs the laptop).
 
 ### [ ] Task 22: Engine abstraction
 **Description:** `engines/base.py` defines the interface (`chat_stream(messages, options)`, `health()`, `list_models()`); `engines/ollama_engine.py` moves the Task 18 client behind it. `app.py` and summarization use the engine, never `requests` directly. No behaviour change.
