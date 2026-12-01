@@ -22,11 +22,17 @@ try {
   // Keep the HTML default when storage is unavailable.
 }
 
+function removeSuggestionChips() {
+  document.querySelectorAll(".memory-suggestion").forEach((chip) => chip.remove());
+}
+
 memoryToggle.addEventListener("change", () => {
   try { localStorage.setItem(memoryKey, String(memoryToggle.checked)); } catch {}
+  if (!memoryToggle.checked) removeSuggestionChips();
 });
 suggestionsToggle.addEventListener("change", () => {
   try { localStorage.setItem(suggestionsKey, String(suggestionsToggle.checked)); } catch {}
+  if (!suggestionsToggle.checked) removeSuggestionChips();
 });
 
 async function showSuggestions(message, reply, parent) {
@@ -43,13 +49,19 @@ async function showSuggestions(message, reply, parent) {
       chip.className = "memory-suggestion";
       chip.textContent = "Save to memory: " + suggestion.category + " — " + suggestion.value;
       chip.addEventListener("click", async () => {
-        await requestJSON("/suggestions/approve", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(suggestion)
-        });
-        chip.remove();
-        if (!memoryPanel.hidden) await refreshMemoryPanel();
+        chip.disabled = true;
+        try {
+          await requestJSON("/suggestions/approve", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...suggestion, memory: memoryToggle.checked })
+          });
+          chip.remove();
+          if (!memoryPanel.hidden) await refreshMemoryPanel();
+        } catch (error) {
+          chip.textContent = `Not saved: ${error.message || "try again"} (${suggestion.category} — ${suggestion.value})`;
+          chip.disabled = false;
+        }
       });
       parent.append(chip);
     });

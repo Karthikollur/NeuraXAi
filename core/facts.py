@@ -1,8 +1,31 @@
 """Deterministic commands for structured local facts."""
 
+import json
 import re
 
 _CATEGORIES = "preferences|skills|hobbies|goals|projects"
+
+# JSON schema for Ollama's structured output ("format"): an object holding a
+# list, because a bare top-level array is the shape models most often break.
+SUGGESTION_FORMAT = {
+    "type": "object",
+    "properties": {
+        "facts": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string", "enum": _CATEGORIES.split("|")},
+                    "value": {"type": "string"},
+                },
+                "required": ["category", "value"],
+            },
+        },
+    },
+    "required": ["facts"],
+}
+_FENCE = re.compile(r"^```[a-zA-Z]*\s*(.*?)\s*```$", re.DOTALL)
 
 
 def _values(raw: str) -> list[str]:
@@ -58,15 +81,35 @@ def reply(command, memory) -> str:
     ) or "No saved memories."
 
 
+def _first_json_value(raw):
+    """Return the first JSON value in model output, tolerating fences and prose."""
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    fenced = _FENCE.match(text)
+    if fenced:
+        text = fenced.group(1)
+    decoder = json.JSONDecoder()
+    for start, char in enumerate(text):
+        if char in "[{":
+            try:
+                return decoder.raw_decode(text, start)[0]
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
+def _candidate_list(raw):
+    """Accept [...], {"facts": [...]} or a single {...} fact; anything else is empty."""
+    data = _first_json_value(raw)
+    if isinstance(data, dict):
+        data = data["facts"] if "facts" in data else [data]
+    return data if isinstance(data, list) else []
+
+
 def suggested_facts(raw, existing):
     """Validate model JSON and discard duplicates before anything reaches storage."""
-    try:
-        import json
-        candidates = json.loads(raw)
-    except (TypeError, json.JSONDecodeError):
-        return []
-    if not isinstance(candidates, list):
-        return []
+    candidates = _candidate_list(raw)
 
     suggestions = []
     for item in candidates:
