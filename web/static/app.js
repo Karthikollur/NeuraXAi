@@ -159,7 +159,7 @@ async function initializeSessions() {
 
 
 function appendHighlightedSnippet(parent, snippet) {
-  const parts = snippet.split(/(<\\/?mark>)/);
+  const parts = snippet.split(/(<\/?mark>)/);
   let highlighted = false;
   parts.forEach((part) => {
     if (part === "<mark>") highlighted = true;
