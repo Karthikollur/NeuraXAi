@@ -18,6 +18,9 @@ def connect(path, legacy_json=None) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=TIMEOUT, isolation_level=None)
     try:
         conn.execute("PRAGMA foreign_keys = ON")
+        # Overwrite deleted rows instead of only marking their space free, so a
+        # deleted fact or chat isn't left readable inside the database file.
+        conn.execute("PRAGMA secure_delete = ON")
         if _user_version(conn) == 0:
             _initialize(conn, legacy_json)
         _migrate(conn)
@@ -26,6 +29,15 @@ def connect(path, legacy_json=None) -> sqlite3.Connection:
         conn.close()
         raise
     return conn
+
+
+def purge_search_index(conn):
+    """Merge the full-text index so words from deleted messages aren't kept.
+
+    FTS5 only records a deletion until its index segments are merged; with
+    secure_delete on, merging overwrites the old segments.
+    """
+    conn.execute("INSERT INTO message_search(message_search) VALUES ('optimize')")
 
 
 def _user_version(conn):
