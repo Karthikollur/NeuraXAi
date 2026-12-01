@@ -64,10 +64,39 @@ class TestChatSessions(unittest.TestCase):
         response = self.client.delete(f"/sessions/{session_id}")
         self.assertEqual(response.status_code, 204)
         self.assertEqual(memory.get_user_name(), "Alex")
+        # The rows themselves must be gone, not just hidden behind a 404.
+        self.assertEqual(memory.get_session_messages(session_id), [])
+        self.assertEqual(memory.search_messages("removable"), [])
 
         response = self.client.get(f"/sessions/{session_id}/messages")
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.get_json(), {"error": "session not found"})
+
+    def test_default_session_cannot_be_deleted(self):
+        self.chat("Keep this message", 1)
+
+        response = self.client.delete("/sessions/1")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.get_json(), {"error": "the default chat cannot be deleted"})
+        self.assertEqual(
+            [message["content"] for message in memory.get_session_messages(1)],
+            ["Keep this message", "A reply."],
+        )
+
+        self.llm.return_value = iter(["Still works."])
+        response = self.client.post("/chat", json={"message": "Explain Python", "memory": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_data(as_text=True), "Still works.")
+
+    def test_chat_without_session_id_uses_default_session(self):
+        response = self.client.post("/chat", json={"message": "Explain Python", "memory": True})
+        self.assertEqual(response.status_code, 200)
+        # The turn is saved once the streamed reply has been read.
+        self.assertEqual(response.get_data(as_text=True), "A reply.")
+        self.assertEqual(
+            [message["content"] for message in memory.get_session_messages(1)],
+            ["Explain Python", "A reply."],
+        )
 
     def test_unknown_session_returns_json_404(self):
         for method, url, kwargs in (

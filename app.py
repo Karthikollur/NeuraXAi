@@ -3,7 +3,7 @@ import json
 
 from flask import Flask, Response, jsonify, render_template, request
 
-from core import config, memory
+from core import config, db, memory
 from core.backup import (
     export_memory as build_backup,
     import_memory as restore_backup,
@@ -67,6 +67,10 @@ def sessions():
 
 @app.route("/sessions/<int:session_id>", methods=["DELETE"])
 def remove_session(session_id):
+    # Session 1 is the default chat: /chat without a session_id, clear_memory()
+    # and backup import all rely on it existing.
+    if session_id == db.DEFAULT_SESSION:
+        return jsonify(error="the default chat cannot be deleted"), 409
     if not delete_session(session_id):
         return jsonify(error="session not found"), 404
     return "", 204

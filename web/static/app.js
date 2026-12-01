@@ -6,6 +6,7 @@ const memoryKey = "neuraxai.memory";
 const suggestionsKey = "neuraxai.suggestions";
 const suggestionsToggle = document.getElementById("suggestions-toggle");
 const sessionKey = "neuraxai.session";
+const DEFAULT_SESSION_ID = 1; // the server refuses to delete it
 const sessionList = document.getElementById("session-list");
 const newChatButton = document.getElementById("new-chat-btn");
 const memoryPanelButton = document.getElementById("memory-panel-btn");
@@ -95,15 +96,17 @@ function renderSessions(sessions) {
     select.classList.toggle("active", session.id === activeSessionId);
     select.addEventListener("click", () => activateSession(session.id));
 
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "session-delete";
-    remove.textContent = "×";
-    remove.title = "Delete chat";
-    remove.setAttribute("aria-label", `Delete ${session.title}`);
-    remove.addEventListener("click", () => removeSession(session.id));
-
-    row.append(select, remove);
+    row.append(select);
+    if (session.id !== DEFAULT_SESSION_ID) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "session-delete";
+      remove.textContent = "×";
+      remove.title = "Delete chat";
+      remove.setAttribute("aria-label", `Delete ${session.title}`);
+      remove.addEventListener("click", () => removeSession(session.id));
+      row.append(remove);
+    }
     sessionList.append(row);
   });
 }
@@ -376,7 +379,8 @@ async function sendMessage() {
       body: JSON.stringify({
         message: msg,
         memory: memoryToggle.checked,
-        session_id: activeSessionId
+        // Before sessions load, let the server use its default chat.
+        ...(activeSessionId === null ? {} : { session_id: activeSessionId })
       }),
       signal: myController.signal
     });
