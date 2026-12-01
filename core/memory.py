@@ -1,4 +1,6 @@
 import os
+import re
+import sqlite3
 import threading
 from contextlib import closing
 
@@ -265,9 +267,31 @@ def clear_memory():
         )
 
 
+def _fts_query(text: str) -> str:
+    """Turn search-box text into an FTS5 query that treats it as plain words.
+
+    Each whitespace-separated term becomes a quoted string, so punctuation
+    ("node.js", "C++", "what's") and FTS keywords (AND, NOT) are just text.
+    Terms are ANDed. A term ending in a word of two or more characters is
+    prefix-matched, so "decorator" finds "decorators" and "pyth" finds
+    "Python" while typing; "C++" stays exact instead of matching every "c...".
+    """
+    parts = []
+    for term in text.split():
+        if not re.search(r"\w", term):
+            continue
+        phrase = '"' + term.replace('"', '""') + '"'
+        last_word = re.search(r"(\w+)$", term)
+        if last_word and len(last_word.group(1)) >= 2:
+            phrase += "*"
+        parts.append(phrase)
+    return " ".join(parts)
+
+
 def search_messages(query: str):
     """Find matching messages without exposing raw FTS query errors to callers."""
-    if not query.strip():
+    fts_query = _fts_query(query)
+    if not fts_query:
         return []
     with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         try:
@@ -285,9 +309,9 @@ def search_messages(query: str):
                 ORDER BY rank
                 LIMIT 20
                 """,
-                (query,),
+                (fts_query,),
             ).fetchall()
-        except __import__("sqlite3").OperationalError:
+        except sqlite3.OperationalError:
             return []
     return [
         {
