@@ -1,6 +1,7 @@
 import unittest
 
 from core.prompt import SYSTEM_PROMPT, build_messages
+from core.tokens import message_tokens
 
 
 class TestPromptConstruction(unittest.TestCase):
@@ -36,7 +37,47 @@ class TestPromptConstruction(unittest.TestCase):
         self.assertNotIn("old question 0", contents)
         self.assertIn("old question 99", contents)
         self.assertEqual(messages[-1]["content"], "latest question")
-        self.assertLessEqual(sum(len(item["role"]) + len(item["content"]) + 8 for item in messages), 900)
+        # The budget is in estimated tokens (core/tokens.py).
+        self.assertLessEqual(sum(message_tokens(item) for item in messages), 900)
+
+    def test_200_message_chat_fits_the_token_budget_in_english_and_telugu(self):
+        for label, question, answer in (
+            ("English", "please explain python list comprehensions with an example",
+             "Here is a clear explanation with a short example of list comprehensions."),
+            ("Telugu", "పైథాన్ లో లిస్ట్ కాంప్రహెన్షన్ గురించి ఉదాహరణతో వివరించండి",
+             "ఇది పైథాన్ లో లిస్ట్ కాంప్రహెన్షన్ గురించి చిన్న ఉదాహరణతో వివరణ."),
+        ):
+            history = []
+            for number in range(100):
+                history += [{"role": "user", "content": f"{number}: {question}"},
+                            {"role": "assistant", "content": f"{number}: {answer}"}]
+            with self.subTest(language=label):
+                messages = build_messages("latest", "english", history=history,
+                                          facts={"skills": ["Python"]}, budget=3072)
+                self.assertLessEqual(sum(message_tokens(item) for item in messages), 3072)
+                self.assertTrue(messages[-2]["content"].startswith("99: "))  # newest turn kept
+                self.assertEqual(messages[-1]["content"], "latest")
+        # Telugu costs more tokens per character, so fewer of its turns fit.
+
+    def test_oversized_system_message_drops_summary_then_facts(self):
+        facts = {"projects": [f"project number {number} with a long description" for number in range(40)]}
+        summary = "Earlier we discussed many things. " * 30
+        latest = "latest question"
+
+        full = build_messages(latest, "english", facts=facts, summary=summary, budget=10000)
+        self.assertIn("CONVERSATION SO FAR", full[0]["content"])
+        self.assertIn("KNOWN FACTS", full[0]["content"])
+
+        no_summary = build_messages(latest, "english", facts=facts, summary=summary, budget=900)
+        self.assertNotIn("CONVERSATION SO FAR", no_summary[0]["content"])
+        self.assertIn("KNOWN FACTS", no_summary[0]["content"])
+
+        bare = build_messages(latest, "english", user_name="Alex", facts=facts, summary=summary, budget=500)
+        self.assertNotIn("project number", bare[0]["content"])
+        self.assertIn("The user's name is Alex.", bare[0]["content"])  # the name always stays
+        self.assertIn("LANGUAGE RULE", bare[0]["content"])
+        self.assertEqual(bare[-1]["content"], latest)
+        self.assertLessEqual(sum(message_tokens(item) for item in bare), 500)
 
 
 if __name__ == "__main__":

@@ -301,6 +301,8 @@ NeuraXAi asks Ollama to skip the thinking step so thinking models such as qwen3.
 | `NEURAXAI_TEMPERATURE` | `0.7` | Sampling temperature from 0 to 2 inclusive |
 | `NEURAXAI_MAX_MESSAGE_CHARS` | `4000` | Positive message length limit in characters, used starting in Task 7 |
 | `NEURAXAI_DEBUG` | `False` | Flask debug flag, used starting in Task 7. Accepts `1`, `true`, or `yes` for ON and `0`, `false`, or `no` for OFF |
+| `NEURAXAI_NUM_CTX` | `4096` | Ollama context window in tokens, sent as `num_ctx`. `phi3:mini` is a 4k model; raise it for larger-context models if RAM allows |
+| `NEURAXAI_REPLY_TOKENS` | `1024` | Tokens of the window kept free for the reply. Chat history fills the rest, by an estimate that never undercounts (Telugu script counts about 3 tokens per character) |
 | `NEURAXAI_DATA_DIR` | `<project root>/data` | Directory for memory storage. Relative paths resolve against the project root |
 
 ```powershell

@@ -1,9 +1,28 @@
 import json
+import logging
 
 import requests
 from urllib3.exceptions import ReadTimeoutError
 
 from core import config
+
+_LOG = logging.getLogger(__name__)
+
+
+def _options():
+    return {"temperature": config.TEMPERATURE, "num_ctx": config.NUM_CTX}
+
+
+def _check_prompt_size(data):
+    """Log when Ollama's real prompt size exceeded the estimated budget."""
+    used = data.get("prompt_eval_count")
+    if isinstance(used, int) and used > config.CONTEXT_TOKENS:
+        _LOG.warning(
+            "Prompt used %d tokens, more than the %d-token context budget; the token "
+            "estimate is too low for this model and Ollama may have cut the history.",
+            used,
+            config.CONTEXT_TOKENS,
+        )
 
 
 class OllamaError(Exception):
@@ -20,7 +39,7 @@ def ask_llm_stream(messages):
         "stream": True,
         # Thinking models stream empty responses, hiding client disconnects and preventing Stop.
         "think": False,
-        "options": {"temperature": config.TEMPERATURE},
+        "options": _options(),
     }
 
     try:
@@ -56,6 +75,7 @@ def ask_llm_stream(messages):
                 if "error" in data:
                     raise OllamaError(str(data["error"]))
                 if data.get("done"):
+                    _check_prompt_size(data)
                     continue
                 message = data.get("message")
                 if not isinstance(message, dict) or not isinstance(message.get("content"), str):
@@ -90,7 +110,7 @@ def ask_llm(messages, response_format=None):
                 "messages": messages,
                 "stream": False,
                 "think": False,
-                "options": {"temperature": config.TEMPERATURE},
+                "options": _options(),
                 **({"format": response_format} if response_format is not None else {}),
             },
             timeout=(config.CONNECT_TIMEOUT, config.READ_TIMEOUT),

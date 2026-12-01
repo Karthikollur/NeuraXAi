@@ -1,6 +1,7 @@
 """Create and persist compact summaries for long session histories."""
 
 from core.llm import OllamaError, ask_llm
+from core.tokens import message_tokens
 from core.memory import (
     get_session_message_records,
     get_session_summary,
@@ -11,7 +12,7 @@ _SUMMARY_TARGET_CHARS = 1200
 
 
 def _cost(message):
-    return len(message["role"]) + len(message["content"]) + 8
+    return message_tokens(message)
 
 
 def _retained_tail(records, budget):

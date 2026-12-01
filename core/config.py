@@ -87,7 +87,16 @@ CONNECT_TIMEOUT = _read("NEURAXAI_CONNECT_TIMEOUT", 3.0, _timeout)
 READ_TIMEOUT = _read("NEURAXAI_READ_TIMEOUT", 120.0, _timeout)
 TEMPERATURE = _read("NEURAXAI_TEMPERATURE", 0.7, _temperature)
 MAX_MESSAGE_CHARS = _read("NEURAXAI_MAX_MESSAGE_CHARS", 4000, lambda value: _positive(int(value)))
-CONTEXT_CHARS = _read("NEURAXAI_CONTEXT_CHARS", 16000, lambda value: _positive(int(value)))
+# Ollama's context window in tokens, sent as num_ctx. phi3:mini is a 4k-context
+# model; raise this for models (and RAM) that allow a larger window.
+NUM_CTX = _read("NEURAXAI_NUM_CTX", 4096, lambda value: _positive(int(value)))
+# Tokens of the window kept free for the model's reply.
+REPLY_TOKENS = _read("NEURAXAI_REPLY_TOKENS", 1024, lambda value: _positive(int(value)))
+# Estimated-token budget for the system message, history and latest message.
+CONTEXT_TOKENS = NUM_CTX - REPLY_TOKENS if NUM_CTX > REPLY_TOKENS else NUM_CTX // 2
+# Old name, kept so existing callers keep working: the budget is now in
+# estimated tokens (see core/tokens.py), not characters.
+CONTEXT_CHARS = CONTEXT_TOKENS
 # A memory backup holds all chat history, so it gets a far larger cap than a chat message.
 MAX_IMPORT_BYTES = _read(
     "NEURAXAI_MAX_IMPORT_BYTES", 50 * 1024 * 1024, lambda value: _positive(int(value))

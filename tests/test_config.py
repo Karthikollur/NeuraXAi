@@ -108,6 +108,7 @@ class TestConfigConsumers(unittest.TestCase):
             mock.patch.object(config, "MODEL", "test-model"),
             mock.patch.object(config, "OLLAMA_URL", "http://localhost:8443/"),
             mock.patch.object(config, "TEMPERATURE", 1.25),
+            mock.patch.object(config, "NUM_CTX", 2048),
             mock.patch.object(llm.requests, "post") as post,
         ):
             post.return_value.status_code = 200
@@ -121,7 +122,7 @@ class TestConfigConsumers(unittest.TestCase):
                 "messages": [{"role": "user", "content": "test prompt"}],
                 "stream": True,
                 "think": False,
-                "options": {"temperature": 1.25},
+                "options": {"temperature": 1.25, "num_ctx": 2048},
             },
             stream=True,
             timeout=(config.CONNECT_TIMEOUT, config.READ_TIMEOUT),
