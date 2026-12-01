@@ -408,7 +408,9 @@ async function sendMessage() {
       renderReply(aiDiv, fullText);
       scrollBottom();
     }
-    await showSuggestions(msg, fullText + decoder.decode(), aiDiv);
+    fullText += decoder.decode();
+    renderReply(aiDiv, fullText);
+    await showSuggestions(msg, fullText, aiDiv);
     await refreshSessions();
   } catch (err) {
     if (err.name === "AbortError") {
