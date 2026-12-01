@@ -44,8 +44,8 @@ class TestChatSessions(unittest.TestCase):
         self.llm.return_value = iter(["Second reply."])
         self.chat("Second topic", second_session)
         prompt = self.llm.call_args.args[0]
-        self.assertIn("Second topic", prompt)
-        self.assertNotIn("First topic", prompt)
+        self.assertEqual(prompt[-1], {"role": "user", "content": "Second topic"})
+        self.assertNotIn("First topic", [message["content"] for message in prompt])
 
     def test_first_user_message_sets_truncated_title(self):
         session_id = self.create_session()
