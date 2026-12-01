@@ -103,6 +103,25 @@ def _create_schema(conn):
         )
     """)
     conn.execute("INSERT INTO sessions (id, title) VALUES (?, 'Default')", (DEFAULT_SESSION,))
+    conn.execute("CREATE VIRTUAL TABLE message_search USING fts5(content, session_id UNINDEXED)")
+    conn.execute("""
+        CREATE TRIGGER messages_search_insert AFTER INSERT ON messages BEGIN
+            INSERT INTO message_search(rowid, content, session_id)
+            VALUES (new.id, new.content, new.session_id);
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER messages_search_update AFTER UPDATE OF content, session_id ON messages BEGIN
+            DELETE FROM message_search WHERE rowid = old.id;
+            INSERT INTO message_search(rowid, content, session_id)
+            VALUES (new.id, new.content, new.session_id);
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER messages_search_delete AFTER DELETE ON messages BEGIN
+            DELETE FROM message_search WHERE rowid = old.id;
+        END
+    """)
     conn.execute("""
         CREATE TABLE session_summaries (
             session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
