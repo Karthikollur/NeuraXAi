@@ -6,8 +6,8 @@ from core import config
 # Temperature comes from NEURAXAI_TEMPERATURE for every model; add a
 # "temperature" entry here only to override it for one model on purpose.
 _CONFIGURED = {
-    "phi3:mini": {"purpose": "general", "context_tokens": 4096},
-    "qwen3.5:4b": {"purpose": "general", "context_tokens": 8192},
+    "phi3:mini": {"purpose": "general", "context_tokens": 4096, "size_gb": 2.2},
+    "qwen3.5:4b": {"purpose": "general", "context_tokens": 8192, "size_gb": 2.6},
 }
 
 
@@ -22,6 +22,7 @@ def available_models(installed):
             "name": name,
             "purpose": configured.get("purpose", "custom"),
             "context_tokens": context,
+            "size_gb": configured.get("size_gb"),
             "options": {"num_ctx": context, "temperature": temperature},
         })
     return models
