@@ -35,6 +35,7 @@ from core.memory import (
 from core.prompt import build_messages
 from core.summary import maybe_summarize
 from engines.model_router import first_token_with_fallback
+from engines.hardware import recommend_models, system_info
 
 
 class _Request(Request):
@@ -75,6 +76,17 @@ def models():
         return jsonify(models=list_models())
     except OllamaError as err:
         return jsonify(error=str(err)), 503
+
+
+@app.route("/system")
+def system():
+    """Return local hardware plus fit recommendations for installed models."""
+    hardware = system_info()
+    try:
+        models = recommend_models(list_models(), hardware)
+    except OllamaError as err:
+        return jsonify(hardware=hardware, models=[], model_error=str(err))
+    return jsonify(hardware=hardware, models=models)
 
 
 @app.route("/health")
