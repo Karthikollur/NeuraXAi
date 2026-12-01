@@ -13,7 +13,7 @@ from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import SUGGESTION_FORMAT, parse, reply as fact_reply, suggested_facts
 from core.language import detect_language
-from core.llm import OllamaError, ask_llm, ask_llm_stream
+from core.llm import OllamaError, ask_llm, ask_llm_stream, list_models, resolve_model
 from core.memory import (
     create_session,
     delete_session,
@@ -66,6 +66,14 @@ def request_too_large(_error):
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/models")
+def models():
+    try:
+        return jsonify(models=list_models())
+    except OllamaError as err:
+        return jsonify(error=str(err)), 503
 
 
 @app.route("/sessions", methods=["GET", "POST"])
@@ -239,6 +247,16 @@ def chat():
     memory_on = data.get("memory", True)
     if not isinstance(memory_on, bool):
         return jsonify(error="memory must be true or false"), 400
+    requested_model = data.get("model", config.MODEL)
+    if not isinstance(requested_model, str) or not requested_model.strip():
+        return jsonify(error="model must be a non-empty string"), 400
+    try:
+        selected_model = resolve_model(requested_model)
+    except OllamaError as err:
+        return jsonify(error=str(err)), 503
+    if selected_model is None:
+        return jsonify(error=f'Model "{requested_model}" is not installed'), 400
+
     # Preserve the memory-OFF guarantee for the legacy default session: it
     # should not create the database merely to validate an otherwise empty turn.
     if session_id != 1 or memory_on:
@@ -311,7 +329,7 @@ def chat():
     )
 
     # Handle initial Ollama failures.
-    chunks = iter(ask_llm_stream(messages))
+    chunks = iter(ask_llm_stream(messages, model=selected_model["name"], options=selected_model["options"]))
     try:
         first = next(chunks, "")
     except OllamaError as err:
