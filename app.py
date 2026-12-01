@@ -247,16 +247,6 @@ def chat():
     memory_on = data.get("memory", True)
     if not isinstance(memory_on, bool):
         return jsonify(error="memory must be true or false"), 400
-    requested_model = data.get("model", config.MODEL)
-    if not isinstance(requested_model, str) or not requested_model.strip():
-        return jsonify(error="model must be a non-empty string"), 400
-    try:
-        selected_model = resolve_model(requested_model)
-    except OllamaError as err:
-        return jsonify(error=str(err)), 503
-    if selected_model is None:
-        return jsonify(error=f'Model "{requested_model}" is not installed'), 400
-
     # Preserve the memory-OFF guarantee for the legacy default session: it
     # should not create the database merely to validate an otherwise empty turn.
     if session_id != 1 or memory_on:
@@ -327,6 +317,21 @@ def chat():
         summary=(get_session_summary(session_id) or {}).get("content") if memory_on else None,
         budget=config.CONTEXT_TOKENS,
     )
+
+    # Validate an explicit UI choice just before a model-backed reply. Shortcut,
+    # command and name-capture replies deliberately need no Ollama connection.
+    requested_model = data.get("model")
+    if requested_model is None:
+        selected_model = {"name": config.MODEL, "options": {"num_ctx": config.NUM_CTX, "temperature": config.TEMPERATURE}}
+    elif not isinstance(requested_model, str) or not requested_model.strip():
+        return jsonify(error="model must be a non-empty string"), 400
+    else:
+        try:
+            selected_model = resolve_model(requested_model)
+        except OllamaError as err:
+            return jsonify(error=str(err)), 503
+        if selected_model is None:
+            return jsonify(error=f'Model "{requested_model}" is not installed'), 400
 
     # Handle initial Ollama failures.
     chunks = iter(ask_llm_stream(messages, model=selected_model["name"], options=selected_model["options"]))
