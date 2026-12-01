@@ -14,6 +14,22 @@ requests = ollama_engine.requests
 _ENGINE = OllamaEngine()
 
 
+def get_engine():
+    """Return the engine that chat and internal AI helpers currently use."""
+    return _ENGINE
+
+
+def set_engine(engine):
+    """Use ``engine`` for all model calls and return the previous one.
+
+    This is the seam for tests (a fake engine instead of Ollama) and for a
+    future model or engine selector.
+    """
+    global _ENGINE
+    previous, _ENGINE = _ENGINE, engine
+    return previous
+
+
 def ask_llm_stream(messages):
     """Yield a streamed reply from the configured engine."""
     yield from _ENGINE.chat_stream(messages)
