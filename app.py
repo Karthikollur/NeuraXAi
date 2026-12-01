@@ -322,7 +322,10 @@ def chat():
     # command and name-capture replies deliberately need no Ollama connection.
     requested_model = data.get("model")
     if requested_model is None:
-        selected_model = {"name": config.MODEL, "options": {"num_ctx": config.NUM_CTX, "temperature": config.TEMPERATURE}}
+        # Retain the legacy call shape for the configured default model. This
+        # keeps integrations that wrap ask_llm_stream (including eval runs)
+        # working while explicit picker selections use their own options.
+        stream = ask_llm_stream(messages)
     elif not isinstance(requested_model, str) or not requested_model.strip():
         return jsonify(error="model must be a non-empty string"), 400
     else:
@@ -332,9 +335,14 @@ def chat():
             return jsonify(error=str(err)), 503
         if selected_model is None:
             return jsonify(error=f'Model "{requested_model}" is not installed'), 400
+        stream = ask_llm_stream(
+            messages,
+            model=selected_model["name"],
+            options=selected_model["options"],
+        )
 
     # Handle initial Ollama failures.
-    chunks = iter(ask_llm_stream(messages, model=selected_model["name"], options=selected_model["options"]))
+    chunks = iter(stream)
     try:
         first = next(chunks, "")
     except OllamaError as err:
