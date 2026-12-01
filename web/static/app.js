@@ -7,6 +7,7 @@ const suggestionsKey = "neuraxai.suggestions";
 const suggestionsToggle = document.getElementById("suggestions-toggle");
 const modelSelect = document.getElementById("model-select");
 const modelKey = "neuraxai-model";
+const modelSystem = document.getElementById("model-system");
 const sessionKey = "neuraxai.session";
 const DEFAULT_SESSION_ID = 1; // the server refuses to delete it
 const sessionList = document.getElementById("session-list");
@@ -257,6 +258,18 @@ async function initializeModels() {
 modelSelect.addEventListener("change", () => {
   try { localStorage.setItem(modelKey, modelSelect.value); } catch {}
 });
+
+async function initializeSystem() {
+  try {
+    const { hardware, models } = await requestJSON("/system");
+    const slow = models.filter((model) => model.may_be_slow).map((model) => model.name);
+    modelSystem.textContent = `System: ${hardware.cpu_cores} cores, ${hardware.ram_gb} GB RAM, ${hardware.accelerator}`
+      + (slow.length ? ` · May be slow: ${slow.join(", ")}` : "");
+    modelSystem.hidden = false;
+  } catch {
+    modelSystem.hidden = true;
+  }
+}
 
 /* ---------- Detect manual scroll ---------- */
 chatBox.addEventListener("scroll", () => {
@@ -619,6 +632,7 @@ setButtonState("send");
 newChatButton.addEventListener("click", () => createNewSession());
 initializeSessions();
 initializeModels();
+initializeSystem();
 
 sendBtn.addEventListener("click", () => {
   if (isGenerating) {
