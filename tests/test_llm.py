@@ -90,6 +90,29 @@ class TestOllamaClient(unittest.TestCase):
         self.assertNotIn("prompt", self.post.call_args.kwargs["json"])
         self.assertEqual(self.post.call_args.kwargs["timeout"], (1.5, 8.5))
 
+    def test_requests_send_the_configured_context_window(self):
+        self.post.return_value = FakeResponse()
+        with mock.patch.object(config, "NUM_CTX", 2048):
+            list(llm.ask_llm_stream(MESSAGES))
+        self.assertEqual(self.post.call_args.kwargs["json"]["options"]["num_ctx"], 2048)
+
+        self.post.return_value = FakeResponse(body={"message": {"content": "summary"}})
+        with mock.patch.object(config, "NUM_CTX", 2048):
+            self.assertEqual(llm.ask_llm(MESSAGES), "summary")
+        self.assertEqual(self.post.call_args.kwargs["json"]["options"]["num_ctx"], 2048)
+
+    def test_warns_when_the_real_prompt_exceeds_the_budget(self):
+        done = b'{"done": true, "prompt_eval_count": %d}'
+        with mock.patch.object(config, "CONTEXT_TOKENS", 1000):
+            self.post.return_value = FakeResponse(lines=[b'{"message":{"content":"hi"}}', done % 1200])
+            with self.assertLogs("core.llm", level="WARNING") as logs:
+                self.assertEqual(list(llm.ask_llm_stream(MESSAGES)), ["hi"])
+            self.assertIn("Prompt used 1200 tokens", logs.output[0])
+
+            self.post.return_value = FakeResponse(lines=[b'{"message":{"content":"hi"}}', done % 900])
+            with self.assertNoLogs("core.llm", level="WARNING"):
+                list(llm.ask_llm_stream(MESSAGES))
+
     def test_closing_generator_early_closes_response(self):
         response = FakeResponse(lines=[
             b'{"message":{"role":"assistant","content":"first"}}',

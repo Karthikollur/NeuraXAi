@@ -309,7 +309,7 @@ def chat():
         history=get_session_messages(session_id) if memory_on else None,
         facts=get_facts() if memory_on else None,
         summary=(get_session_summary(session_id) or {}).get("content") if memory_on else None,
-        budget=config.CONTEXT_CHARS,
+        budget=config.CONTEXT_TOKENS,
     )
 
     # Handle initial Ollama failures.

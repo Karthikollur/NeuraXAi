@@ -1,3 +1,5 @@
+from core.tokens import message_tokens
+
 SYSTEM_PROMPT = """
 You are NeuraXAi.
 
@@ -44,7 +46,7 @@ def _system_content(user_msg, language, user_name, facts, summary=None):
 
 
 def _cost(message):
-    return len(message["role"]) + len(message["content"]) + 8
+    return message_tokens(message)
 
 
 def _turns(history):
@@ -68,10 +70,22 @@ def _turns(history):
         yield pending
 
 
-def build_messages(user_msg, language, *, user_name=None, history=None, facts=None, summary=None, budget=16000):
-    """Build a role-tagged Ollama chat payload within the configured char budget."""
-    system = {"role": "system", "content": _system_content(user_msg, language, user_name, facts, summary)}
+def build_messages(user_msg, language, *, user_name=None, history=None, facts=None, summary=None, budget=3072):
+    """Build a role-tagged Ollama chat payload within an estimated-token budget.
+
+    The rules, the user's name and the latest message are always kept. If the
+    system message with the summary and facts doesn't fit next to the latest
+    message, the summary is dropped first, then the facts. History fills what
+    is left, newest complete turns first.
+    """
     latest = {"role": "user", "content": user_msg}
+    for kept_summary, kept_facts in ((summary, facts), (None, facts), (None, None)):
+        system = {
+            "role": "system",
+            "content": _system_content(user_msg, language, user_name, kept_facts, kept_summary),
+        }
+        if _cost(system) + _cost(latest) <= budget:
+            break
     used, selected = _cost(system) + _cost(latest), []
     for turn in reversed(list(_turns(history or []))):
         size = sum(_cost(message) for message in turn)

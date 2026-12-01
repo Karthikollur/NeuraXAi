@@ -24,10 +24,10 @@ class TestRollingSummary(unittest.TestCase):
     def test_summary_is_created_once_and_reused(self):
         self.add_long_turns()
         with mock.patch("core.summary.ask_llm", return_value="Earlier discussion summary.") as summarize:
-            self.assertEqual(maybe_summarize(1, 400), "Earlier discussion summary.")
+            self.assertEqual(maybe_summarize(1, 200), "Earlier discussion summary.")
             first = memory.get_session_summary(1)
             self.assertIsNotNone(first)
-            self.assertEqual(maybe_summarize(1, 400), None)
+            self.assertEqual(maybe_summarize(1, 200), None)
 
         self.assertEqual(summarize.call_count, 1)
         self.assertIn("question 0", summarize.call_args.args[0][1]["content"])
@@ -36,7 +36,7 @@ class TestRollingSummary(unittest.TestCase):
         self.add_long_turns()
         with mock.patch("core.summary.ask_llm", side_effect=OllamaError("offline")):
             with self.assertRaisesRegex(OllamaError, "offline"):
-                maybe_summarize(1, 400)
+                maybe_summarize(1, 200)
 
         self.assertIsNone(memory.get_session_summary(1))
         self.assertEqual(len(memory.get_session_messages(1)), 8)
@@ -45,7 +45,7 @@ class TestRollingSummary(unittest.TestCase):
         session = memory.create_session()["id"]
         self.add_long_turns(session)
         with mock.patch("core.summary.ask_llm", return_value="summary"):
-            maybe_summarize(session, 400)
+            maybe_summarize(session, 200)
 
         self.assertTrue(memory.delete_session(session))
         # A deleted session has no summary record; the next lookup is empty.
