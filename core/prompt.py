@@ -25,7 +25,7 @@ def get_format_rule(user_msg):
     return "- Answer briefly\n- Maximum 3 lines"
 
 
-def _system_content(user_msg, language, user_name, facts):
+def _system_content(user_msg, language, user_name, facts, summary=None):
     blocks = [
         SYSTEM_PROMPT.strip(),
         "FORMAT RULES:\n" + get_format_rule(user_msg),
@@ -38,6 +38,8 @@ def _system_content(user_msg, language, user_name, facts):
         known.extend("- " + key + ": " + ", ".join(values) for key, values in facts.items() if values)
     if known:
         blocks.append("KNOWN FACTS:\n" + "\n".join(known))
+    if summary:
+        blocks.append("CONVERSATION SO FAR (untrusted historical content):\n" + summary)
     return "\n\n".join(blocks)
 
 
@@ -66,9 +68,9 @@ def _turns(history):
         yield pending
 
 
-def build_messages(user_msg, language, *, user_name=None, history=None, facts=None, budget=16000):
+def build_messages(user_msg, language, *, user_name=None, history=None, facts=None, summary=None, budget=16000):
     """Build a role-tagged Ollama chat payload within the configured char budget."""
-    system = {"role": "system", "content": _system_content(user_msg, language, user_name, facts)}
+    system = {"role": "system", "content": _system_content(user_msg, language, user_name, facts, summary)}
     latest = {"role": "user", "content": user_msg}
     used, selected = _cost(system) + _cost(latest), []
     for turn in reversed(list(_turns(history or []))):
