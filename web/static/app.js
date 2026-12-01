@@ -435,6 +435,11 @@ async function sendMessage() {
       signal: myController.signal
     });
 
+    const fallbackModel = response.headers.get("X-NeuraXAi-Fallback-Model");
+    if (fallbackModel) {
+      addMessage(`Primary model was unavailable. Answering with fallback model: ${fallbackModel}.`, "notice");
+    }
+
     if (!response.ok) {
       let message = response.statusText || "The chat request failed.";
       try {
