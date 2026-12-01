@@ -73,8 +73,12 @@ def ask_llm_stream(messages):
         response.close()
 
 
-def ask_llm(messages):
-    """Request one non-streaming Ollama reply for internal work such as summaries."""
+def ask_llm(messages, response_format=None):
+    """Request one non-streaming Ollama reply for internal work such as summaries.
+
+    ``response_format`` is passed to Ollama as ``format`` (a JSON schema) to
+    constrain the reply to structured output.
+    """
     model = config.MODEL
     base_url = config.OLLAMA_URL
     unreachable = f"Ollama is not reachable at {base_url}. Start Ollama and try again."
@@ -87,6 +91,7 @@ def ask_llm(messages):
                 "stream": False,
                 "think": False,
                 "options": {"temperature": config.TEMPERATURE},
+                **({"format": response_format} if response_format is not None else {}),
             },
             timeout=(config.CONNECT_TIMEOUT, config.READ_TIMEOUT),
         )
