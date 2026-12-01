@@ -187,14 +187,20 @@ function appendHighlightedSnippet(parent, snippet) {
   });
 }
 
+let searchTimer = null;
+let latestSearch = 0;
+
 async function searchSessions() {
   const query = searchInput.value.trim();
+  // Replies can arrive out of order; only the newest search may show results.
+  const searchId = ++latestSearch;
   searchResults.replaceChildren();
   searchResults.hidden = !query;
   if (!query) return;
 
   try {
     const { results } = await requestJSON(`/search?q=${encodeURIComponent(query)}`);
+    if (searchId !== latestSearch) return;
     if (!results.length) {
       searchResults.textContent = "No matching messages.";
       return;
@@ -216,11 +222,16 @@ async function searchSessions() {
       searchResults.append(button);
     });
   } catch {
+    if (searchId !== latestSearch) return;
     searchResults.textContent = "Search is unavailable.";
   }
 }
 
-searchInput.addEventListener("input", () => searchSessions());
+// Wait for a short pause in typing instead of searching on every keystroke.
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(searchSessions, 200);
+});
 
 /* ---------- Detect manual scroll ---------- */
 chatBox.addEventListener("scroll", () => {
