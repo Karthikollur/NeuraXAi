@@ -410,7 +410,7 @@ async function sendMessage() {
     }
     fullText += decoder.decode();
     renderReply(aiDiv, fullText);
-    await showSuggestions(msg, fullText, aiDiv);
+    void showSuggestions(msg, fullText, aiDiv);
     await refreshSessions();
   } catch (err) {
     if (err.name === "AbortError") {
