@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 from engines import hardware
+import app as app_module
 
 
 class TestHardware(unittest.TestCase):
@@ -33,6 +34,17 @@ class TestHardware(unittest.TestCase):
         self.assertEqual([row["may_be_slow"] for row in rows], [False, True])
         self.assertEqual(rows[1]["recommendation"], "may be slow")
 
+
+    def test_system_endpoint_includes_hardware_and_recommendations(self):
+        info = {"cpu": "Test CPU", "cpu_cores": 4, "ram_gb": 8, "gpus": [], "accelerator": "CPU only"}
+        models = [{"name": "large", "size_gb": 12, "purpose": "general", "options": {}}]
+        with mock.patch.object(app_module, "system_info", return_value=info), \
+                mock.patch.object(app_module, "list_models", return_value=models):
+            response = app_module.app.test_client().get("/system")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["hardware"]["accelerator"], "CPU only")
+        self.assertTrue(payload["models"][0]["may_be_slow"])
 
 if __name__ == "__main__":
     unittest.main()
