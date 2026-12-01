@@ -1,30 +1,125 @@
-"""Run the fixed local prompt set against a live Ollama model."""
-import argparse,json,statistics,time
+"""Run the fixed prompt set through NeuraXAi's own chat pipeline.
+
+Each prompt goes through the app's /chat route in-process (shortcuts, name
+capture, language detection, system prompt and context settings), not
+straight to Ollama, so results describe what users actually get. Memory is
+off and memory storage points at a temporary folder, so a run never reads or
+writes your saved memory. Temperature is 0 so repeated runs are comparable.
+
+    python -m eval.run --model phi3:mini
+    python -m eval.run --model qwen3.5:4b --baseline   # writes a committable baseline
+"""
+import argparse
+import json
+import re
+import statistics
+import tempfile
+import time
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-import requests
+from unittest import mock
+
 from eval.checks import evaluate
 
-ROOT=Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent
+PROMPTS = ROOT / "prompts.jsonl"
 
-def run(model,url):
-    records=[]
-    for item in map(json.loads,(ROOT/"prompts.jsonl").read_text(encoding="utf-8").splitlines()):
-        started=time.perf_counter()
-        response=requests.post(url.rstrip("/")+"/api/chat",json={"model":model,"stream":False,"think":False,"messages":[{"role":"user","content":item["prompt"]}]},timeout=(3,120))
-        response.raise_for_status()
-        text=response.json()["message"]["content"]
-        checks=evaluate(text,item["checks"])
-        records.append({**item,"response":text,"latency_seconds":round(time.perf_counter()-started,3),"checks":checks,"passed":all(c["passed"] for c in checks)})
+
+def load_prompts(path=PROMPTS):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _ask(client, prompt):
+    started = time.perf_counter()
+    response = client.post("/chat", json={"message": prompt, "memory": False})
+    text = response.get_data(as_text=True)
+    latency = round(time.perf_counter() - started, 3)
+    if response.status_code != 200:
+        error = (response.get_json(silent=True) or {}).get("error") or f"HTTP {response.status_code}"
+        return None, error, latency
+    if "\n\n[Error: " in text:
+        return None, text.split("\n\n[Error: ", 1)[1].rstrip("]"), latency
+    return text, None, latency
+
+
+def run(model, url=None, prompts=None):
+    """Return one record per prompt; a failed prompt is recorded, not fatal."""
+    import app as app_module
+    from core import config, memory
+
+    records = []
+    with tempfile.TemporaryDirectory() as scratch, mock.patch.multiple(
+        config, MODEL=model, TEMPERATURE=0.0, **({"OLLAMA_URL": url.rstrip("/")} if url else {})
+    ), mock.patch.object(memory, "MEMORY_FILE", str(Path(scratch) / "memory.json")):
+        client = app_module.app.test_client()
+        for item in prompts or load_prompts():
+            text, error, latency = _ask(client, item["prompt"])
+            checks = [] if error else evaluate(text, item["checks"])
+            records.append({
+                **item,
+                "response": text,
+                "error": error,
+                "latency_seconds": latency,
+                "checks": checks,
+                "passed": error is None and all(check["passed"] for check in checks),
+            })
     return records
 
-def main():
-    parser=argparse.ArgumentParser(); parser.add_argument("--model",required=True); parser.add_argument("--url",default="http://localhost:11434"); args=parser.parse_args()
-    records=run(args.model,args.url); by=defaultdict(list)
-    for record in records: by[record["category"]].append(record)
-    summary={category:{"pass_rate":sum(r["passed"] for r in values)/len(values),"median_latency":statistics.median(r["latency_seconds"] for r in values)} for category,values in by.items()}
-    output={"model":args.model,"created_at":datetime.now().isoformat(timespec="seconds"),"summary":summary,"records":records}
-    out=ROOT/"results"; out.mkdir(exist_ok=True); path=out/f"{args.model.replace(':','-')}-{datetime.now():%Y%m%d-%H%M%S}.json"; path.write_text(json.dumps(output,ensure_ascii=False,indent=2),encoding="utf-8")
-    print(json.dumps(summary,indent=2)); print(f"Saved {path}")
-if __name__=="__main__": main()
+
+def summarize(records):
+    by_category = defaultdict(list)
+    for record in records:
+        by_category[record["category"]].append(record)
+    summary = {
+        category: {
+            "pass_rate": round(sum(r["passed"] for r in values) / len(values), 3),
+            "median_latency": statistics.median(r["latency_seconds"] for r in values),
+            "errors": sum(r["error"] is not None for r in values),
+        }
+        for category, values in sorted(by_category.items())
+    }
+    summary["overall"] = {
+        "pass_rate": round(sum(r["passed"] for r in records) / len(records), 3),
+        "median_latency": statistics.median(r["latency_seconds"] for r in records),
+        "errors": sum(r["error"] is not None for r in records),
+    }
+    return summary
+
+
+def save(model, records, out_dir, baseline=False):
+    safe_model = re.sub(r"[^A-Za-z0-9._-]+", "-", model)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = f"baseline-{safe_model}.json" if baseline else f"{safe_model}-{datetime.now():%Y%m%d-%H%M%S}.json"
+    path = out_dir / name
+    output = {
+        "model": model,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+        "summary": summarize(records),
+        "records": records,
+    }
+    path.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path, output["summary"]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--model", required=True, help="Ollama model tag, e.g. phi3:mini")
+    parser.add_argument("--url", help="Ollama base URL (default: the app's configured URL)")
+    parser.add_argument("--baseline", action="store_true",
+                        help="save as eval/results/baseline-<model>.json, which git does not ignore")
+    parser.add_argument("--out", type=Path, default=ROOT / "results", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+
+    records = run(args.model, args.url)
+    path, summary = save(args.model, records, args.out, args.baseline)
+    width = max(len(name) for name in summary)
+    for name, row in summary.items():
+        print(f"{name:{width}}  pass {row['pass_rate']:6.1%}  median {row['median_latency']:6.2f}s"
+              + (f"  errors {row['errors']}" if row["errors"] else ""))
+    print(f"Saved {path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

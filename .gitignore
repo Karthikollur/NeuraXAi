@@ -33,4 +33,6 @@ Thumbs.db
 # Archives
 *.zip
 # Live evaluation output
-eval/results/
+eval/results/*
+# Committed baselines: python -m eval.run --model <tag> --baseline
+!eval/results/baseline-*.json
