@@ -91,6 +91,7 @@ def import_memory(payload, mode):
                 conn.execute("DELETE FROM messages")
                 conn.execute("DELETE FROM sessions")
                 _insert_replace(conn, facts, sessions)
+                db.purge_search_index(conn)
             else:
                 _insert_merge(conn, facts, sessions)
             conn.execute("COMMIT")

@@ -1,3 +1,4 @@
+import glob
 import os
 import re
 import sqlite3
@@ -147,6 +148,8 @@ def save_session_summary(session_id: int, content: str, through_message_id: int)
 def delete_session(session_id: int) -> bool:
     with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn:
         cursor = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        if cursor.rowcount == 1:
+            db.purge_search_index(conn)
     return cursor.rowcount == 1
 
 
@@ -227,10 +230,14 @@ def list_memory_facts():
 
 
 def update_memory_fact(category: str, previous_value: str | None, value: str) -> bool:
-    """Replace one memory entry while preserving every other category value."""
+    """Replace one memory entry while preserving every other category value.
+
+    Returns False when the entry doesn't exist; raises ValueError when the new
+    value is blank or would duplicate another saved value.
+    """
     value = " ".join(value.split())
     if not value:
-        return False
+        raise ValueError("The new value can't be empty.")
     if category == "user_name":
         if previous_value not in (None, get_user_name()):
             return False
@@ -243,7 +250,7 @@ def update_memory_fact(category: str, previous_value: str | None, value: str) ->
         if not isinstance(values, list) or previous_value not in values:
             return False
         if any(item.casefold() == value.casefold() and item != previous_value for item in values):
-            return False
+            raise ValueError(f"{value} is already saved under {category}.")
         values[values.index(previous_value)] = value
         conn.execute(
             "UPDATE facts SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?",
@@ -261,15 +268,44 @@ def delete_memory_fact(category: str, value: str) -> bool:
 
 
 def clear_memory():
-    """Wipe user memory and recreate the single default session."""
-    with _WRITE_LOCK, closing(db.connect(db_path(), MEMORY_FILE)) as conn, conn:
-        conn.execute("DELETE FROM facts")
-        conn.execute("DELETE FROM messages")
-        conn.execute("DELETE FROM sessions")
-        conn.execute(
-            "INSERT INTO sessions (id, title) VALUES (?, 'Default')",
-            (db.DEFAULT_SESSION,),
-        )
+    """Wipe all memory so none of it stays readable on disk.
+
+    Recreates the single default session. Besides deleting the rows, this
+    compacts the search index, rewrites the database file (VACUUM) so freed
+    pages holding old text are dropped, and removes the legacy JSON memory
+    and its .bak/.corrupt copies from the JSON-to-SQLite upgrade.
+    """
+    with _WRITE_LOCK:
+        with closing(db.connect(db_path(), MEMORY_FILE)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                conn.execute("DELETE FROM facts")
+                conn.execute("DELETE FROM messages")
+                conn.execute("DELETE FROM sessions")
+                conn.execute("DELETE FROM metadata WHERE key = ?", (db._BACKUP_PENDING_KEY,))
+                conn.execute(
+                    "INSERT INTO sessions (id, title) VALUES (?, 'Default')",
+                    (db.DEFAULT_SESSION,),
+                )
+                db.purge_search_index(conn)
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+            conn.execute("VACUUM")
+        _remove_legacy_memory_files()
+
+
+def _remove_legacy_memory_files():
+    """Delete memory.json and the copies the JSON-to-SQLite upgrade kept."""
+    paths = [MEMORY_FILE, MEMORY_FILE + ".bak"]
+    paths += glob.glob(glob.escape(MEMORY_FILE) + ".corrupt-*")
+    for path in paths:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
 
 
 def _fts_query(text: str) -> str:

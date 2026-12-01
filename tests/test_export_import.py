@@ -130,6 +130,20 @@ class TestMemoryExportImport(unittest.TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(self.export(), original)
 
+    def test_replace_import_leaves_no_trace_of_replaced_messages(self):
+        session = memory.create_session()["id"]
+        memory.save_message("user", "IMPORTSECRET-1234 old note", session)
+        backup = {"version": 1, "facts": {}, "sessions": [{
+            "id": 1, "title": "Default", "created_at": "2026-12-01 10:00:00",
+            "messages": [{"role": "user", "content": "fresh start", "created_at": "2026-12-01 10:00:00"}],
+        }]}
+        response = self.client.post("/memory/import", json={"backup": backup, "mode": "replace"})
+        self.assertEqual(response.status_code, 200)
+        with open(memory.db_path(), "rb") as database:
+            raw = database.read()
+        self.assertNotIn(b"IMPORTSECRET-1234", raw)
+        self.assertNotIn(b"importsecret", raw)
+
 
 if __name__ == "__main__":
     unittest.main()

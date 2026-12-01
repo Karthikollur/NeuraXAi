@@ -146,8 +146,12 @@ def facts():
         previous_value = data.get("previous_value")
         if previous_value is not None and not isinstance(previous_value, str):
             return jsonify(error="previous_value must be a string"), 400
-        if not update_memory_fact(category, previous_value, value):
-            return jsonify(error="memory entry could not be updated"), 404
+        try:
+            updated = update_memory_fact(category, previous_value, value)
+        except ValueError as err:
+            return jsonify(error=str(err)), 409
+        if not updated:
+            return jsonify(error="memory entry not found"), 404
         return jsonify(facts=list_memory_facts())
 
     if not delete_memory_fact(category, value):

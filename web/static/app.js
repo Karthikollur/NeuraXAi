@@ -479,22 +479,30 @@ async function refreshMemoryPanel() {
     edit.addEventListener("click", async () => {
       const value = window.prompt(`Edit ${fact.category}`, fact.value);
       if (value === null) return;
-      await requestJSON("/facts", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category: fact.category, previous_value: fact.value, value })
-      });
+      try {
+        await requestJSON("/facts", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ category: fact.category, previous_value: fact.value, value })
+        });
+      } catch (error) {
+        window.alert(`Not saved: ${error.message || "try again."}`);
+      }
       await refreshMemoryPanel();
     });
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "Delete";
     remove.addEventListener("click", async () => {
-      await requestJSON("/facts", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fact)
-      });
+      try {
+        await requestJSON("/facts", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(fact)
+        });
+      } catch (error) {
+        window.alert(`Not deleted: ${error.message || "try again."}`);
+      }
       await refreshMemoryPanel();
     });
     row.append(label, edit, remove);
@@ -508,8 +516,14 @@ memoryPanelButton.addEventListener("click", async () => {
 });
 
 clearMemoryButton.addEventListener("click", async () => {
-  if (!window.confirm("Delete every saved fact and chat? This cannot be undone.")) return;
-  await requestJSON("/memory", { method: "DELETE" });
+  if (!window.confirm(
+    "Delete every saved fact and chat, including the old memory.json backups from the upgrade? This cannot be undone."
+  )) return;
+  try {
+    await requestJSON("/memory", { method: "DELETE" });
+  } catch (error) {
+    window.alert(`Memory was not fully deleted: ${error.message || "try again."}`);
+  }
   await refreshMemoryPanel();
   await initializeSessions();
 });
