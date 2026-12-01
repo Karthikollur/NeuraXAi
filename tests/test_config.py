@@ -111,14 +111,14 @@ class TestConfigConsumers(unittest.TestCase):
             mock.patch.object(llm.requests, "post") as post,
         ):
             post.return_value.status_code = 200
-            post.return_value.iter_lines.return_value = [b'{"response":"hello"}']
-            self.assertEqual(list(llm.ask_llm_stream("test prompt")), ["hello"])
+            post.return_value.iter_lines.return_value = [b'{"message":{"role":"assistant","content":"hello"}}']
+            self.assertEqual(list(llm.ask_llm_stream([{"role": "user", "content": "test prompt"}])), ["hello"])
 
         post.assert_called_once_with(
-            "http://localhost:8443/api/generate",
+            "http://localhost:8443/api/chat",
             json={
                 "model": "test-model",
-                "prompt": "test prompt",
+                "messages": [{"role": "user", "content": "test prompt"}],
                 "stream": True,
                 "think": False,
                 "options": {"temperature": 1.25},

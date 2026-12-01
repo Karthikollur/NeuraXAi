@@ -10,24 +10,22 @@ class OllamaError(Exception):
     """An Ollama failure with a message suitable for the chat UI."""
 
 
-def ask_llm_stream(prompt):
+def ask_llm_stream(messages):
     model = config.MODEL
     base_url = config.OLLAMA_URL
     unreachable = f"Ollama is not reachable at {base_url}. Start Ollama and try again."
     payload = {
         "model": model,
-        "prompt": prompt,
+        "messages": messages,
         "stream": True,
         # Thinking models stream empty responses, hiding client disconnects and preventing Stop.
         "think": False,
-        "options": {
-            "temperature": config.TEMPERATURE
-        }
+        "options": {"temperature": config.TEMPERATURE},
     }
 
     try:
         response = requests.post(
-            f"{base_url.rstrip('/')}/api/generate",
+            f"{base_url.rstrip('/')}/api/chat",
             json=payload,
             stream=True,
             timeout=(config.CONNECT_TIMEOUT, config.READ_TIMEOUT),
@@ -50,23 +48,26 @@ def ask_llm_stream(prompt):
 
         try:
             for line in response.iter_lines():
-                if line:
-                    data = json.loads(line.decode("utf-8"))
-                    if not isinstance(data, dict):
-                        raise OllamaError("Ollama sent an invalid streaming response.")
-                    if "error" in data:
-                        raise OllamaError(str(data["error"]))
-                    if "response" in data:
-                        yield data["response"]
+                if not line:
+                    continue
+                data = json.loads(line.decode("utf-8"))
+                if not isinstance(data, dict):
+                    raise OllamaError("Ollama sent an invalid streaming response.")
+                if "error" in data:
+                    raise OllamaError(str(data["error"]))
+                if data.get("done"):
+                    continue
+                message = data.get("message")
+                if not isinstance(message, dict) or not isinstance(message.get("content"), str):
+                    raise OllamaError("Ollama sent an invalid streaming response.")
+                yield message["content"]
         except (UnicodeDecodeError, json.JSONDecodeError) as err:
             raise OllamaError("Ollama sent an invalid streaming response.") from err
         except requests.Timeout as err:
             raise OllamaError("Ollama timed out while streaming a reply.") from err
         except requests.ConnectionError as err:
-            # Requests wraps urllib3 read timeouts in ConnectionError during iteration.
             if err.args and isinstance(err.args[0], ReadTimeoutError):
                 raise OllamaError("Ollama timed out while streaming a reply.") from err
             raise OllamaError(unreachable) from err
     finally:
         response.close()
-

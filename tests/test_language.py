@@ -68,7 +68,7 @@ class TestLanguageRouteIntegration(unittest.TestCase):
         self.assertEqual(resp.get_data(as_text=True), "OK.")
         self.llm.assert_called_once()
         prompt_sent = self.llm.call_args[0][0]
-        self.assertIn("Answer ONLY in Telugu.", prompt_sent)
+        self.assertIn("Answer ONLY in Telugu.", prompt_sent[0]["content"])
 
 
 if __name__ == "__main__":

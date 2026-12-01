@@ -46,8 +46,8 @@ class TestMemoryToggle(unittest.TestCase):
         self.assertEqual(response.get_data(as_text=True), "A reply.")
         self.llm.assert_called_once()
         (prompt,) = self.llm.call_args.args
-        self.assertIn("Explain Python", prompt)
-        self.assertNotIn("Earlier private conversation", prompt)
+        self.assertEqual(prompt[-1], {"role": "user", "content": "Explain Python"})
+        self.assertNotIn("Earlier private conversation", [message["content"] for message in prompt])
 
     def test_memory_on_returns_name_and_saves_lookup(self):
         memory.save_user_name("Alex")
