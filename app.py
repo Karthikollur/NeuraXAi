@@ -34,6 +34,7 @@ from core.memory import (
 )
 from core.prompt import build_messages
 from core.summary import maybe_summarize
+from engines.model_router import first_token_with_fallback
 
 
 class _Request(Request):
@@ -74,6 +75,19 @@ def models():
         return jsonify(models=list_models())
     except OllamaError as err:
         return jsonify(error=str(err)), 503
+
+
+@app.route("/health")
+def health():
+    """Report whether Ollama is reachable and the requested/default model exists."""
+    model = request.args.get("model", config.MODEL)
+    try:
+        installed = {item["name"] for item in list_models()}
+    except OllamaError as err:
+        return jsonify(reachable=False, model=model, installed=False, error=str(err)), 503
+    is_installed = model in installed
+    payload = {"reachable": True, "model": model, "installed": is_installed}
+    return jsonify(payload), 200 if is_installed else 503
 
 
 @app.route("/sessions", methods=["GET", "POST"])
@@ -339,22 +353,28 @@ def chat():
         budget=budget,
     )
 
-    if selected_model is None:
-        # Retain the legacy call shape for the configured default model. This
-        # keeps integrations that wrap ask_llm_stream (including eval runs)
-        # working while explicit picker selections use their own options.
-        stream = ask_llm_stream(messages)
-    else:
-        stream = ask_llm_stream(
-            messages,
-            model=selected_model["name"],
-            options=selected_model["options"],
-        )
+    primary_model = selected_model["name"] if selected_model else config.MODEL
 
-    # Handle initial Ollama failures.
-    chunks = iter(stream)
+    def stream_for(model, selection=None):
+        if selection is None and model == config.MODEL:
+            # Preserve the default call shape for integrations such as eval runs.
+            return ask_llm_stream(messages)
+        if selection is None:
+            selection = resolve_model(model)
+        options = selection["options"] if selection else None
+        return ask_llm_stream(messages, model=model, options=options)
+
+    def fallback_stream():
+        return stream_for(config.FALLBACK_MODEL)
+
+    # A fallback is allowed only while obtaining the first token. Once a reply
+    # begins, an error stays in that reply so responses never mix two models.
     try:
-        first = next(chunks, "")
+        first, chunks, fallback_used = first_token_with_fallback(
+            stream_for(primary_model, selected_model),
+            fallback_stream if config.FALLBACK_MODEL != primary_model else None,
+            config.FALLBACK_MODEL,
+        )
     except OllamaError as err:
         return jsonify(error=str(err)), 503
 
@@ -368,6 +388,8 @@ def chat():
         ),
         mimetype="text/plain",
     )
+    if fallback_used:
+        response.headers["X-NeuraXAi-Fallback-Model"] = fallback_used
     if memory_on:
         # Summarize after the reply has been delivered, so the user never waits for it.
         response.call_on_close(lambda: _summarize_quietly(session_id))
