@@ -160,6 +160,16 @@ body {
   display: inline-block;
 }
 
+/* System notice, e.g. "answering with fallback model" */
+.notice {
+  align-self: flex-start;
+  background: transparent;
+  color: #f0c674;
+  border: 1px solid #6b5b2a;
+  font-size: 0.9em;
+  padding: 8px 12px;
+}
+
 .message ul {
   padding-left: 1.4em;
 }

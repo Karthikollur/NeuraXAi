@@ -238,7 +238,7 @@ searchInput.addEventListener("input", () => {
 
 async function initializeModels() {
   try {
-    const { models } = await requestJSON("/models");
+    const { models, default: defaultModel } = await requestJSON("/models");
     let remembered = null;
     try { remembered = localStorage.getItem(modelKey); } catch {}
     modelSelect.replaceChildren();
@@ -248,7 +248,11 @@ async function initializeModels() {
       option.textContent = model.name + " — " + model.purpose;
       modelSelect.append(option);
     });
-    if (remembered && models.some((model) => model.name === remembered)) modelSelect.value = remembered;
+    // The user's own choice first, then the server's default; never just the first tag in the list.
+    const names = models.map((model) => model.name);
+    const preferred = [remembered, defaultModel, defaultModel && defaultModel + ":latest"]
+      .find((name) => name && names.includes(name));
+    if (preferred) modelSelect.value = preferred;
     modelSelect.disabled = models.length === 0;
   } catch {
     modelSelect.replaceChildren(new Option("Models unavailable", ""));
@@ -450,7 +454,9 @@ async function sendMessage() {
 
     const fallbackModel = response.headers.get("X-NeuraXAi-Fallback-Model");
     if (fallbackModel) {
-      addMessage(`Primary model was unavailable. Answering with fallback model: ${fallbackModel}.`, "notice");
+      // Show the notice above the reply it explains, not after it.
+      const notice = addMessage(`Primary model was unavailable. Answering with fallback model: ${fallbackModel}.`, "notice");
+      chatBox.insertBefore(notice, aiDiv);
     }
 
     if (!response.ok) {

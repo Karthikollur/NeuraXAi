@@ -14,7 +14,7 @@ from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import SUGGESTION_FORMAT, parse, reply as fact_reply, suggested_facts
 from core.language import detect_language
-from core.llm import OllamaError, ask_llm, ask_llm_stream, list_models, resolve_model
+from core.llm import OllamaError, ask_llm, ask_llm_stream, get_engine, list_models, resolve_model
 from core.memory import (
     create_session,
     delete_session,
@@ -38,6 +38,7 @@ from core.summary import maybe_summarize
 from engines.model_router import first_token_with_fallback
 from engines.hardware import recommend_models, system_info
 from engines.metrics import model_stats, record_request
+from engines.ollama_engine import HEALTH_TIMEOUT
 
 
 class _Request(Request):
@@ -75,7 +76,8 @@ def index():
 @app.route("/models")
 def models():
     try:
-        return jsonify(models=list_models())
+        # The page selects the server's default model unless the user picked one.
+        return jsonify(models=list_models(), default=config.MODEL)
     except OllamaError as err:
         return jsonify(error=str(err)), 503
 
@@ -96,10 +98,12 @@ def health():
     """Report whether Ollama is reachable and the requested/default model exists."""
     model = request.args.get("model", config.MODEL)
     try:
-        installed = {item["name"] for item in list_models()}
+        # A short read timeout: a hung Ollama must not hold this worker for the chat timeout.
+        installed = set(get_engine().list_models(timeout=(config.CONNECT_TIMEOUT, HEALTH_TIMEOUT)))
     except OllamaError as err:
         return jsonify(reachable=False, model=model, installed=False, error=str(err)), 503
-    is_installed = model in installed
+    # Ollama lists an untagged model "phi3" as "phi3:latest".
+    is_installed = bool({model, f"{model}:latest"} & installed)
     payload = {"reachable": True, "model": model, "installed": is_installed}
     return jsonify(payload), 200 if is_installed else 503
 
