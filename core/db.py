@@ -142,7 +142,8 @@ def _create_schema(conn):
             through_message_id INTEGER NOT NULL
         )
     """)
-    conn.execute("PRAGMA user_version = 3")
+    _create_request_stats(conn)
+    conn.execute("PRAGMA user_version = 4")
 
 
 
@@ -161,6 +162,26 @@ def _migrate(conn):
             )
         """)
         conn.execute("PRAGMA user_version = 3")
+        version = 3
+    if version < 4:
+        _create_request_stats(conn)
+        conn.execute("PRAGMA user_version = 4")
+
+
+def _create_request_stats(conn):
+    """Store aggregate-safe request timings without persisting chat content."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS request_stats (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            model TEXT NOT NULL,
+            first_token_ms REAL,
+            total_ms REAL NOT NULL,
+            tokens_per_second REAL,
+            success INTEGER NOT NULL CHECK (success IN (0, 1)),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS request_stats_model_id ON request_stats(model, id)")
 
 
 def _migrate_fts(conn):

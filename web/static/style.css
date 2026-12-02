@@ -160,6 +160,16 @@ body {
   display: inline-block;
 }
 
+/* System notice, e.g. "answering with fallback model" */
+.notice {
+  align-self: flex-start;
+  background: transparent;
+  color: #f0c674;
+  border: 1px solid #6b5b2a;
+  font-size: 0.9em;
+  padding: 8px 12px;
+}
+
 .message ul {
   padding-left: 1.4em;
 }
@@ -457,3 +467,8 @@ body {
   background: #f7c948;
   color: #202123;
 }
+
+.model-control { display: inline-flex; align-items: center; gap: 6px; align-self: center; font-size: 14px; white-space: nowrap; }
+#model-select { max-width: 180px; padding: 6px; border: 1px solid #555; border-radius: 6px; background: #343541; color: #fff; }
+
+.model-system { align-self: center; color: #c5c6ce; font-size: 12px; white-space: nowrap; }

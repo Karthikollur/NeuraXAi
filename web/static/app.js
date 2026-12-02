@@ -5,6 +5,9 @@ const memoryToggle = document.getElementById("memory-toggle");
 const memoryKey = "neuraxai.memory";
 const suggestionsKey = "neuraxai.suggestions";
 const suggestionsToggle = document.getElementById("suggestions-toggle");
+const modelSelect = document.getElementById("model-select");
+const modelKey = "neuraxai-model";
+const modelSystem = document.getElementById("model-system");
 const sessionKey = "neuraxai.session";
 const DEFAULT_SESSION_ID = 1; // the server refuses to delete it
 const sessionList = document.getElementById("session-list");
@@ -233,6 +236,45 @@ searchInput.addEventListener("input", () => {
   searchTimer = setTimeout(searchSessions, 200);
 });
 
+async function initializeModels() {
+  try {
+    const { models, default: defaultModel } = await requestJSON("/models");
+    let remembered = null;
+    try { remembered = localStorage.getItem(modelKey); } catch {}
+    modelSelect.replaceChildren();
+    models.forEach((model) => {
+      const option = document.createElement("option");
+      option.value = model.name;
+      option.textContent = model.name + " — " + model.purpose;
+      modelSelect.append(option);
+    });
+    // The user's own choice first, then the server's default; never just the first tag in the list.
+    const names = models.map((model) => model.name);
+    const preferred = [remembered, defaultModel, defaultModel && defaultModel + ":latest"]
+      .find((name) => name && names.includes(name));
+    if (preferred) modelSelect.value = preferred;
+    modelSelect.disabled = models.length === 0;
+  } catch {
+    modelSelect.replaceChildren(new Option("Models unavailable", ""));
+    modelSelect.disabled = true;
+  }
+}
+modelSelect.addEventListener("change", () => {
+  try { localStorage.setItem(modelKey, modelSelect.value); } catch {}
+});
+
+async function initializeSystem() {
+  try {
+    const { hardware, models } = await requestJSON("/system");
+    const slow = models.filter((model) => model.may_be_slow).map((model) => model.name);
+    modelSystem.textContent = `System: ${hardware.cpu_cores} cores, ${hardware.ram_gb} GB RAM, ${hardware.accelerator}`
+      + (slow.length ? ` · May be slow: ${slow.join(", ")}` : "");
+    modelSystem.hidden = false;
+  } catch {
+    modelSystem.hidden = true;
+  }
+}
+
 /* ---------- Detect manual scroll ---------- */
 chatBox.addEventListener("scroll", () => {
   const nearBottom =
@@ -402,11 +444,20 @@ async function sendMessage() {
       body: JSON.stringify({
         message: msg,
         memory: memoryToggle.checked,
+        // Until the model list loads (or if it can't), let the server use its default model.
+        ...(!modelSelect.disabled && modelSelect.value ? { model: modelSelect.value } : {}),
         // Before sessions load, let the server use its default chat.
         ...(activeSessionId === null ? {} : { session_id: activeSessionId })
       }),
       signal: myController.signal
     });
+
+    const fallbackModel = response.headers.get("X-NeuraXAi-Fallback-Model");
+    if (fallbackModel) {
+      // Show the notice above the reply it explains, not after it.
+      const notice = addMessage(`Primary model was unavailable. Answering with fallback model: ${fallbackModel}.`, "notice");
+      chatBox.insertBefore(notice, aiDiv);
+    }
 
     if (!response.ok) {
       let message = response.statusText || "The chat request failed.";
@@ -586,6 +637,8 @@ clearMemoryButton.before(importMemoryButton);
 setButtonState("send");
 newChatButton.addEventListener("click", () => createNewSession());
 initializeSessions();
+initializeModels();
+initializeSystem();
 
 sendBtn.addEventListener("click", () => {
   if (isGenerating) {

@@ -51,6 +51,13 @@
       <input type="checkbox" id="suggestions-toggle" checked />
       Suggest memories
     </label>
+    <label class="model-control" for="model-select">
+      Model
+      <select id="model-select" aria-label="Select model" disabled>
+        <option value="">Loading models…</option>
+      </select>
+    </label>
+    <div id="model-system" class="model-system" aria-live="polite" hidden></div>
 
     <!-- Multiline textarea -->
     <textarea

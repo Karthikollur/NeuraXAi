@@ -1,5 +1,6 @@
 
 import json
+import time
 
 from flask import Flask, Request, Response, jsonify, render_template, request
 
@@ -13,7 +14,7 @@ from core.chat import stream_reply
 from core.intent import classify, extract_name, shortcut_reply
 from core.facts import SUGGESTION_FORMAT, parse, reply as fact_reply, suggested_facts
 from core.language import detect_language
-from core.llm import OllamaError, ask_llm, ask_llm_stream
+from core.llm import OllamaError, ask_llm, ask_llm_stream, get_engine, list_models, resolve_model
 from core.memory import (
     create_session,
     delete_session,
@@ -34,6 +35,9 @@ from core.memory import (
 )
 from core.prompt import build_messages
 from core.summary import maybe_summarize
+from engines.model_router import first_token_with_fallback
+from engines.hardware import recommend_models, system_info
+from engines.metrics import model_stats, record_request
 
 
 class _Request(Request):
@@ -66,6 +70,47 @@ def request_too_large(_error):
 @app.route("/")
 def index():
     return render_template("index.html")
+
+
+@app.route("/models")
+def models():
+    try:
+        # The page selects the server's default model unless the user picked one.
+        return jsonify(models=list_models(), default=config.MODEL)
+    except OllamaError as err:
+        return jsonify(error=str(err)), 503
+
+
+@app.route("/system")
+def system():
+    """Return local hardware plus fit recommendations for installed models."""
+    hardware = system_info()
+    try:
+        models = recommend_models(list_models(), hardware)
+    except OllamaError as err:
+        return jsonify(hardware=hardware, models=[], model_error=str(err))
+    return jsonify(hardware=hardware, models=models)
+
+
+@app.route("/health")
+def health():
+    """Report whether Ollama is reachable and the requested/default model exists."""
+    model = request.args.get("model", config.MODEL)
+    try:
+        # A short read timeout: a hung Ollama must not hold this worker for the chat timeout.
+        installed = set(get_engine().list_models_quick())
+    except OllamaError as err:
+        return jsonify(reachable=False, model=model, installed=False, error=str(err)), 503
+    # Ollama lists an untagged model "phi3" as "phi3:latest".
+    is_installed = bool({model, f"{model}:latest"} & installed)
+    payload = {"reachable": True, "model": model, "installed": is_installed}
+    return jsonify(payload), 200 if is_installed else 503
+
+
+@app.route("/stats")
+def stats():
+    """Return privacy-safe per-model request latency medians."""
+    return jsonify(models=model_stats())
 
 
 @app.route("/sessions", methods=["GET", "POST"])
@@ -299,34 +344,105 @@ def chat():
 
         return Response(reply, mimetype="text/plain")
 
-    # Build role-tagged context (memory OFF -> no name, history, or facts).
-    messages = build_messages(
-        user_msg,
-        language,
-        user_name=get_user_name() if memory_on else None,
-        history=get_session_messages(session_id) if memory_on else None,
-        facts=get_facts() if memory_on else None,
-        summary=(get_session_summary(session_id) or {}).get("content") if memory_on else None,
-        budget=config.CONTEXT_TOKENS,
-    )
+    # Validate an explicit UI choice just before a model-backed reply. Shortcut,
+    # command and name-capture replies deliberately need no Ollama connection.
+    requested_model = data.get("model")
+    selected_model = None
+    budget = config.CONTEXT_TOKENS
+    if requested_model is not None:
+        if not isinstance(requested_model, str) or not requested_model.strip():
+            return jsonify(error="model must be a non-empty string"), 400
+        try:
+            selected_model = resolve_model(requested_model)
+        except OllamaError as err:
+            return jsonify(error=str(err)), 503
+        if selected_model is None:
+            return jsonify(error=f'Model "{requested_model}" is not installed'), 400
+        # Fit history to the chosen model's window, not the global default.
+        budget = config.context_budget(
+            selected_model.get("context_tokens")
+            or selected_model["options"].get("num_ctx")
+            or config.NUM_CTX
+        )
 
-    # Handle initial Ollama failures.
-    chunks = iter(ask_llm_stream(messages))
+    # Build role-tagged context (memory OFF -> no name, history, or facts).
+    def messages_for(context_budget):
+        return build_messages(
+            user_msg,
+            language,
+            user_name=get_user_name() if memory_on else None,
+            history=get_session_messages(session_id) if memory_on else None,
+            facts=get_facts() if memory_on else None,
+            summary=(get_session_summary(session_id) or {}).get("content") if memory_on else None,
+            budget=context_budget,
+        )
+
+    messages = messages_for(budget)
+
+    primary_model = selected_model["name"] if selected_model else config.MODEL
+
+    request_started = time.perf_counter()
+    def stream_for(model, selection=None):
+        if selection is None and model == config.MODEL:
+            if model == primary_model:
+                return ask_llm_stream(messages)
+            # The fallback is the default model: size history to the default window.
+            return ask_llm_stream(messages_for(config.CONTEXT_TOKENS))
+        if selection is None:
+            selection = resolve_model(model)
+        options = selection["options"] if selection else None
+        prompt = messages
+        if model != primary_model:
+            # A fallback may have a smaller window than the primary; trim history for it.
+            window = (selection or {}).get("context_tokens") or (options or {}).get("num_ctx") or config.NUM_CTX
+            prompt = messages_for(config.context_budget(window))
+        return ask_llm_stream(prompt, model=model, options=options)
+
+    def fallback_stream():
+        return stream_for(config.FALLBACK_MODEL)
+
+    # A fallback is allowed only while obtaining the first token. Once a reply
+    # begins, an error stays in that reply so responses never mix two models.
     try:
-        first = next(chunks, "")
+        first, chunks, fallback_used = first_token_with_fallback(
+            stream_for(primary_model, selected_model),
+            fallback_stream if config.FALLBACK_MODEL != primary_model else None,
+            config.FALLBACK_MODEL,
+        )
     except OllamaError as err:
+        record_request(primary_model, None, (time.perf_counter() - request_started) * 1000, None, False)
         return jsonify(error=str(err)), 503
 
+    first_token_ms = (time.perf_counter() - request_started) * 1000
+    used_model = fallback_used or primary_model
+    stream_metrics = getattr(chunks, "metrics", {})
+    outcome = {"success": False}
+
+    def measured_reply():
+        try:
+            yield from stream_reply(
+                chunks,
+                first,
+                user_msg,
+                memory_on,
+                lambda role, content: save_message(role, content, session_id),
+                outcome,
+            )
+        finally:
+            record_request(
+                used_model,
+                first_token_ms,
+                (time.perf_counter() - request_started) * 1000,
+                stream_metrics.get("tokens_per_second"),
+                outcome["success"],
+            )
+
     response = Response(
-        stream_reply(
-            chunks,
-            first,
-            user_msg,
-            memory_on,
-            lambda role, content: save_message(role, content, session_id),
-        ),
+        measured_reply(),
         mimetype="text/plain",
     )
+    if fallback_used:
+        response.headers["X-NeuraXAi-Fallback-Model"] = fallback_used
     if memory_on:
         # Summarize after the reply has been delivered, so the user never waits for it.
         response.call_on_close(lambda: _summarize_quietly(session_id))

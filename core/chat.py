@@ -2,7 +2,7 @@
 from core.llm import OllamaError
 
 
-def stream_reply(chunks, first, user_msg, memory_on, save_message):
+def stream_reply(chunks, first, user_msg, memory_on, save_message, outcome=None):
     """Stream a reply and save only successfully completed turns."""
     full_reply = first
 
@@ -15,6 +15,8 @@ def stream_reply(chunks, first, user_msg, memory_on, save_message):
             yield chunk
 
     except OllamaError as err:
+        if outcome is not None:
+            outcome["success"] = False
         yield f"\n\n[Error: {err}]"
         return
 
@@ -27,3 +29,5 @@ def stream_reply(chunks, first, user_msg, memory_on, save_message):
     if memory_on:
         save_message("user", user_msg)
         save_message("assistant", full_reply)
+    if outcome is not None:
+        outcome["success"] = True

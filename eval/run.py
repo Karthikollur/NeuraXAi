@@ -50,7 +50,7 @@ def run(model, url=None, prompts=None):
 
     records = []
     with tempfile.TemporaryDirectory() as scratch, mock.patch.multiple(
-        config, MODEL=model, TEMPERATURE=0.0, **({"OLLAMA_URL": url.rstrip("/")} if url else {})
+        config, MODEL=model, FALLBACK_MODEL=model, TEMPERATURE=0.0, **({"OLLAMA_URL": url.rstrip("/")} if url else {})
     ), mock.patch.object(memory, "MEMORY_FILE", str(Path(scratch) / "memory.json")):
         client = app_module.app.test_client()
         for item in prompts or load_prompts():

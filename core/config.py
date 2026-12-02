@@ -82,6 +82,8 @@ def _data_dir(value):
 
 
 MODEL = _read("NEURAXAI_MODEL", "phi3:mini", _model)
+# Use this installed model once when the primary fails before its first token.
+FALLBACK_MODEL = _read("NEURAXAI_FALLBACK_MODEL", "phi3:mini", _model)
 OLLAMA_URL = _read("NEURAXAI_OLLAMA_URL", "http://localhost:11434", _base_url)
 CONNECT_TIMEOUT = _read("NEURAXAI_CONNECT_TIMEOUT", 3.0, _timeout)
 READ_TIMEOUT = _read("NEURAXAI_READ_TIMEOUT", 120.0, _timeout)
@@ -93,7 +95,12 @@ NUM_CTX = _read("NEURAXAI_NUM_CTX", 4096, lambda value: _positive(int(value)))
 # Tokens of the window kept free for the model's reply.
 REPLY_TOKENS = _read("NEURAXAI_REPLY_TOKENS", 1024, lambda value: _positive(int(value)))
 # Estimated-token budget for the system message, history and latest message.
-CONTEXT_TOKENS = NUM_CTX - REPLY_TOKENS if NUM_CTX > REPLY_TOKENS else NUM_CTX // 2
+def context_budget(num_ctx):
+    """Estimated-token budget for a context window, keeping REPLY_TOKENS free."""
+    return num_ctx - REPLY_TOKENS if num_ctx > REPLY_TOKENS else num_ctx // 2
+
+
+CONTEXT_TOKENS = context_budget(NUM_CTX)
 # Old name, kept so existing callers keep working: the budget is now in
 # estimated tokens (see core/tokens.py), not characters.
 CONTEXT_CHARS = CONTEXT_TOKENS
