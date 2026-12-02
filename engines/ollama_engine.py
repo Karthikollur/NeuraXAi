@@ -115,9 +115,12 @@ class OllamaEngine(Engine):
         finally:
             response.close()
 
+    def list_models_quick(self):
+        return self.list_models(timeout=(config.CONNECT_TIMEOUT, HEALTH_TIMEOUT))
+
     def health(self):
         """Raise EngineError unless Ollama answers quickly and has the configured model."""
-        installed = self.list_models(timeout=(config.CONNECT_TIMEOUT, HEALTH_TIMEOUT))
+        installed = self.list_models_quick()
         # Ollama lists an untagged model "phi3" as "phi3:latest".
         wanted = {self.model, f"{self.model}:latest"}
         if not wanted & set(installed):

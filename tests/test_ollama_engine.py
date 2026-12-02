@@ -32,6 +32,11 @@ class TestOllamaEngine(unittest.TestCase):
         self.assertEqual(self.get.call_args.kwargs["timeout"], (config.CONNECT_TIMEOUT, HEALTH_TIMEOUT))
         with self.assertRaisesRegex(EngineError, r'Model "llama3:8b" is not installed\. Run: ollama pull llama3:8b'):
             OllamaEngine(model="llama3:8b").health()
+    def test_quick_model_list_uses_the_health_timeout(self):
+        self.get.return_value=Response(body={"models":[{"name":"phi3:mini"}]})
+        self.assertEqual(OllamaEngine().list_models_quick(),["phi3:mini"])
+        self.assertEqual(self.get.call_args.kwargs["timeout"], (config.CONNECT_TIMEOUT, HEALTH_TIMEOUT))
+        self.assertLess(HEALTH_TIMEOUT, config.READ_TIMEOUT)
     def test_prompt_warning_explains_what_it_means(self):
         self.post.return_value=Response(lines=[b'{"message":{"content":"hi"}}',b'{"done":true,"prompt_eval_count":99999}'])
         with self.assertLogs("engines.ollama_engine", level="WARNING") as logs:

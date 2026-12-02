@@ -20,7 +20,7 @@ class TestModelFallback(unittest.TestCase):
 
     def _engine(self, installed):
         engine = mock.Mock()
-        engine.list_models.return_value = installed
+        engine.list_models_quick.return_value = installed
         return mock.patch.object(app_module, "get_engine", return_value=engine), engine
 
     def test_health_reports_reachable_default_model(self):
@@ -37,13 +37,12 @@ class TestModelFallback(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json()["installed"], False)
 
-    def test_health_uses_a_short_timeout_not_the_chat_timeout(self):
-        from engines.ollama_engine import HEALTH_TIMEOUT
+    def test_health_uses_the_quick_model_list_not_the_chat_timeout(self):
         patcher, engine = self._engine(["phi3:mini"])
         with patcher:
             self.client.get("/health")
-        engine.list_models.assert_called_once_with(timeout=(config.CONNECT_TIMEOUT, HEALTH_TIMEOUT))
-        self.assertLess(HEALTH_TIMEOUT, config.READ_TIMEOUT)
+        engine.list_models_quick.assert_called_once_with()
+        engine.list_models.assert_not_called()
 
     def test_health_accepts_untagged_name_listed_as_latest(self):
         patcher, _ = self._engine(["phi3:latest"])
@@ -54,7 +53,7 @@ class TestModelFallback(unittest.TestCase):
 
     def test_health_reports_unreachable_ollama(self):
         patcher, engine = self._engine([])
-        engine.list_models.side_effect = OllamaError("Ollama is not reachable")
+        engine.list_models_quick.side_effect = OllamaError("Ollama is not reachable")
         with patcher:
             response = self.client.get("/health")
         self.assertEqual(response.status_code, 503)

@@ -41,6 +41,16 @@ class TestEngineIntegration(unittest.TestCase):
             self.assertEqual(llm.ask_llm([], response_format={"type": "object"}), "done")
         chat.assert_called_once_with([], response_format={"type": "object"})
 
+    def test_health_route_works_with_an_engine_that_follows_the_contract(self):
+        # FakeEngine.list_models() takes no timeout; /health must not pass one.
+        previous = llm.set_engine(FakeEngine())
+        self.addCleanup(llm.set_engine, previous)
+        client = app_module.app.test_client()
+        response = client.get("/health?model=fake:1b")
+        self.assertEqual((response.status_code, response.get_json()["installed"]), (200, True))
+        response = client.get("/health?model=other:2b")
+        self.assertEqual((response.status_code, response.get_json()["reachable"]), (503, True))
+
     def test_legacy_error_name_is_the_engine_error(self):
         self.assertIs(llm.OllamaError, EngineError)
 

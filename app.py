@@ -38,7 +38,6 @@ from core.summary import maybe_summarize
 from engines.model_router import first_token_with_fallback
 from engines.hardware import recommend_models, system_info
 from engines.metrics import model_stats, record_request
-from engines.ollama_engine import HEALTH_TIMEOUT
 
 
 class _Request(Request):
@@ -99,7 +98,7 @@ def health():
     model = request.args.get("model", config.MODEL)
     try:
         # A short read timeout: a hung Ollama must not hold this worker for the chat timeout.
-        installed = set(get_engine().list_models(timeout=(config.CONNECT_TIMEOUT, HEALTH_TIMEOUT)))
+        installed = set(get_engine().list_models_quick())
     except OllamaError as err:
         return jsonify(reachable=False, model=model, installed=False, error=str(err)), 503
     # Ollama lists an untagged model "phi3" as "phi3:latest".
